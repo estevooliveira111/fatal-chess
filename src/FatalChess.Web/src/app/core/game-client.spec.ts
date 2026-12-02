@@ -120,7 +120,18 @@ describe('GameClient', () => {
   it('conecta no hub depois de carregar', async () => {
     seats.saveSeat('g1', { token: 't', role: 'white' });
     await client.load('g1');
-    expect(hub.connect).toHaveBeenCalledWith('g1', 't', expect.any(Function));
+    expect(hub.connect).toHaveBeenCalledWith('g1', 't', expect.any(Function), expect.any(Function));
+  });
+
+  it('partida expirada pelo servidor vira notFound', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
+    await client.load('g1');
+    const onExpired = hub.connect.mock.calls[0][3] as () => void;
+
+    onExpired();
+
+    expect(client.notFound()).toBe(true);
+    expect(seats.getSeat('g1')).toBeNull();
   });
 
   it('atualizações do hub com versão antiga são ignoradas', async () => {

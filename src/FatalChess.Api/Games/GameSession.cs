@@ -216,6 +216,15 @@ public sealed class GameSession
 
     private bool IsWaitingForOpponent => _white is null || _black is null;
 
+    /// <summary>Partida online ainda sem o segundo jogador.</summary>
+    public bool WaitingForOpponent
+    {
+        get
+        {
+            lock (_sync) return Mode == GameMode.Online && IsWaitingForOpponent && !_game.IsOver;
+        }
+    }
+
     private IEnumerable<PlayerSlot> SlotsFor(PlayerRole role) => role switch
     {
         PlayerRole.White when _white is not null => [_white],

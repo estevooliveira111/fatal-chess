@@ -32,6 +32,9 @@ builder.Services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
 builder.Services.AddSignalR().AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<GameService>();
+builder.Services.Configure<GameExpirationOptions>(builder.Configuration.GetSection(GameExpirationOptions.Section));
+builder.Services.AddSingleton<GameCleanupService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GameCleanupService>());
 
 var app = builder.Build();
 

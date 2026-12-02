@@ -26,16 +26,24 @@ export class GameHub {
   private gameId = '';
   private token: string | null = null;
   private onUpdate: (state: GameState) => void = () => {};
+  private onExpired: () => void = () => {};
 
-  async connect(gameId: string, token: string | null, onUpdate: (state: GameState) => void): Promise<void> {
+  async connect(
+    gameId: string,
+    token: string | null,
+    onUpdate: (state: GameState) => void,
+    onExpired: () => void = () => {},
+  ): Promise<void> {
     await this.disconnect();
     this.gameId = gameId;
     this.token = token;
     this.onUpdate = onUpdate;
+    this.onExpired = onExpired;
 
     const connection = this.createConnection();
     this.connection = connection;
     connection.on('GameUpdated', (state: GameState) => this.onUpdate(state));
+    connection.on('GameExpired', () => this.onExpired());
     connection.onreconnecting(() => this.status.set('reconnecting'));
     connection.onreconnected(() => {
       this.status.set('connected');

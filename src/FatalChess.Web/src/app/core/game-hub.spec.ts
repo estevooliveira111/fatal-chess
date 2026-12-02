@@ -56,6 +56,13 @@ describe('GameHub', () => {
     expect(updates).toEqual([5, 9]);
   });
 
+  it('avisa quando a partida expira', async () => {
+    const expired = vi.fn();
+    await hub.connect('g1', null, () => {}, expired);
+    fake.handlers['GameExpired']('g1');
+    expect(expired).toHaveBeenCalled();
+  });
+
   it('ao reconectar entra de novo no grupo', async () => {
     await hub.connect('g1', 'tok', () => {});
     fake.reconnecting!();

@@ -71,7 +71,14 @@ export class GameClient {
       }
     }
 
-    if (this.state()) await this.hub.connect(id, this.token, (state) => this.applyState(state));
+    if (this.state()) {
+      await this.hub.connect(
+        id,
+        this.token,
+        (state) => this.applyState(state),
+        () => this.markExpired(),
+      );
+    }
   }
 
   /** Aplica um estado vindo do servidor, ignorando os mais velhos que o atual. */
@@ -157,11 +164,17 @@ export class GameClient {
     }
   }
 
+  /** A partida sumiu da memória do servidor. */
+  markExpired(): void {
+    this.notFound.set(true);
+    this.state.set(null);
+    this.seats.removeSeat(this.gameId);
+    void this.hub.disconnect();
+  }
+
   protected handleError(e: unknown): void {
     if (e instanceof HttpErrorResponse && e.status === 404) {
-      this.notFound.set(true);
-      this.state.set(null);
-      this.seats.removeSeat(this.gameId);
+      this.markExpired();
       return;
     }
     this.error.set(errorMessage(e));

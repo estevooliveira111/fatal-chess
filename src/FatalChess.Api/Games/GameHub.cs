@@ -5,7 +5,7 @@ namespace FatalChess.Api.Games;
 
 /// <summary>
 /// Tempo real da partida. Cliente → servidor: JoinGame, MakeMove, Resign, OfferDraw, AcceptDraw, DeclineDraw.
-/// Servidor → cliente: GameUpdated(state), MoveRejected(error), GameOver(state).
+/// Servidor → cliente: GameUpdated(state), MoveRejected(error), GameOver(state), GameExpired(id).
 /// </summary>
 public sealed class GameHub(GameStore store, GameService service, IGameNotifier notifier, TimeProvider time) : Hub
 {
@@ -76,4 +76,6 @@ public sealed class SignalRGameNotifier(IHubContext<GameHub> hub, TimeProvider t
         await group.SendAsync("GameUpdated", state);
         if (state.Status != Engine.GameStatus.InProgress) await group.SendAsync("GameOver", state);
     }
+
+    public Task GameRemovedAsync(string gameId) => hub.Clients.Group(gameId).SendAsync("GameExpired", gameId);
 }

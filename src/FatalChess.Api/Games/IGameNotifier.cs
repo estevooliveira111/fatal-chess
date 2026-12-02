@@ -4,9 +4,14 @@ namespace FatalChess.Api.Games;
 public interface IGameNotifier
 {
     Task GameUpdatedAsync(GameSession session);
+
+    /// <summary>A partida expirou e foi apagada da memória.</summary>
+    Task GameRemovedAsync(string gameId);
 }
 
 public sealed class NullGameNotifier : IGameNotifier
 {
     public Task GameUpdatedAsync(GameSession session) => Task.CompletedTask;
+
+    public Task GameRemovedAsync(string gameId) => Task.CompletedTask;
 }
