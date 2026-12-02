@@ -68,6 +68,31 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+
+// Cabeçalhos básicos de segurança para todas as respostas.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
+
+// Em produção o build do Angular fica em wwwroot e é servido por aqui (mesma origem da API).
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        // Arquivos do Angular têm hash no nome: podem ficar em cache para sempre. O index.html nunca.
+        context.Context.Response.Headers.CacheControl = context.File.Name == "index.html"
+            ? "no-cache"
+            : "public, max-age=31536000, immutable";
+    },
+});
+
 app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
@@ -78,6 +103,15 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGameEndpoints();
 app.MapHub<GameHub>(GameHub.Path);
+
+// Rotas da API que não existem respondem 404 (não caem no index.html do Angular).
+app.Map("/api/{**rest}", () => Results.Json(new { error = "notFound", message = "Rota não encontrada." }, statusCode: 404));
+
+// Qualquer outra rota (ex.: /game/abc) é do Angular.
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+});
 
 app.Run();
 
