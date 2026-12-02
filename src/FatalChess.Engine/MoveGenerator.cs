@@ -12,6 +12,24 @@ public static class MoveGenerator
 
     private static readonly (int F, int R)[] StraightDirections = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
+    /// <summary>Lances legais: os pseudo-legais que não deixam o próprio rei em xeque.</summary>
+    public static List<Move> GenerateLegal(Position position)
+    {
+        var us = position.SideToMove;
+        var legal = new List<Move>(48);
+        foreach (var move in GeneratePseudoLegal(position))
+        {
+            var next = position.Apply(move);
+            if (!IsSquareAttacked(next, next.KingSquare(us), us.Opponent())) legal.Add(move);
+        }
+
+        return legal;
+    }
+
+    /// <summary>O rei de quem joga está em xeque?</summary>
+    public static bool IsInCheck(Position position) =>
+        IsSquareAttacked(position, position.KingSquare(position.SideToMove), position.SideToMove.Opponent());
+
     /// <summary>Lances que obedecem ao movimento das peças, sem checar se deixam o rei em xeque.</summary>
     public static List<Move> GeneratePseudoLegal(Position position)
     {
