@@ -7,6 +7,7 @@ import { GameClient } from '../../core/game-client';
 import { GameHub } from '../../core/game-hub';
 import { Color } from '../../core/models';
 import { MoveList } from '../../move-list/move-list';
+import { PrefsStore } from '../../core/prefs-store';
 
 @Component({
   selector: 'fc-game-page',
@@ -22,9 +23,13 @@ export class GamePage {
 
   protected readonly client = inject(GameClient);
   protected readonly flipped = signal(false);
+  private readonly prefsStore = inject(PrefsStore);
 
   protected readonly orientation = computed<Color>(() => {
-    const base: Color = this.client.role() === 'black' ? 'black' : 'white';
+    const state = this.client.state();
+    const role = this.client.role();
+    let base: Color = role === 'black' ? 'black' : 'white';
+    if (role === 'both' && state && this.prefsStore.prefs().autoFlipLocal) base = state.sideToMove;
     if (!this.flipped()) return base;
     return base === 'white' ? 'black' : 'white';
   });
@@ -41,7 +46,7 @@ export class GamePage {
 
   protected readonly colorName = colorName;
   protected readonly copied = signal(false);
-  protected joinNickname = '';
+  protected joinNickname = this.prefsStore.nickname();
 
   protected readonly inviteLink = computed(() => `${location.origin}/game/${this.id()}`);
 
@@ -56,6 +61,11 @@ export class GamePage {
       const id = this.id();
       untracked(() => void this.client.load(id));
     });
+  }
+
+  protected join(): void {
+    this.prefsStore.setNickname(this.joinNickname);
+    void this.client.join(this.joinNickname);
   }
 
   protected async copyInvite(): Promise<void> {

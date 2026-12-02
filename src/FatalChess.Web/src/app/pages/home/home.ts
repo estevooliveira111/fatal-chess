@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { errorMessage } from '../../core/errors';
 import { ColorChoice, CreateGameRequest } from '../../core/models';
+import { PrefsStore } from '../../core/prefs-store';
 import { SessionStore } from '../../core/session-store';
 
 @Component({
@@ -17,11 +18,12 @@ export class Home {
   private readonly api = inject(ApiService);
   private readonly seats = inject(SessionStore);
   private readonly router = inject(Router);
+  protected readonly prefsStore = inject(PrefsStore);
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  protected nickname = '';
+  protected nickname = this.prefsStore.nickname();
   protected color: ColorChoice = 'random';
 
   playLocal(): Promise<void> {
@@ -29,6 +31,7 @@ export class Home {
   }
 
   playOnline(): Promise<void> {
+    this.prefsStore.setNickname(this.nickname);
     return this.create({ mode: 'online', nickname: this.nickname.trim() || undefined, color: this.color });
   }
 

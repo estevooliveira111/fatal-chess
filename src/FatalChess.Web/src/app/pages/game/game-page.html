@@ -52,7 +52,7 @@
       }
 
       @if (client.canJoin()) {
-        <form class="join" data-test="join" (ngSubmit)="client.join(joinNickname)">
+        <form class="join" data-test="join" (ngSubmit)="join()">
           <p>Esta partida está esperando um adversário.</p>
           <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="joinNickname" />
           <button type="submit" class="primary" [disabled]="client.busy()">Entrar na partida</button>

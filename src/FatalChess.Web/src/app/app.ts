@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { PrefsStore } from './core/prefs-store';
 
 @Component({
   selector: 'app-root',
@@ -8,4 +9,14 @@ import { RouterLink, RouterOutlet } from '@angular/router';
   styleUrl: './app.scss'
 })
 export class App {
+  private readonly prefs = inject(PrefsStore);
+  private readonly router = inject(Router);
+  protected readonly cleared = signal(false);
+
+  /** Apaga apelido, preferências e tokens de partidas deste navegador. */
+  protected async clearData(): Promise<void> {
+    this.prefs.clearAll();
+    this.cleared.set(true);
+    await this.router.navigateByUrl('/');
+  }
 }

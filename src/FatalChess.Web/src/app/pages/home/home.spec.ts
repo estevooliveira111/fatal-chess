@@ -8,6 +8,7 @@ import { Home } from './home';
 describe('Home', () => {
   it('criar partida online envia apelido e cor e abre a partida', async () => {
     sessionStorage.clear();
+    localStorage.clear();
     const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'on1', token: 'tk', role: 'black', state: fakeState() }) };
     await TestBed.configureTestingModule({
       imports: [Home],
@@ -30,6 +31,20 @@ describe('Home', () => {
     expect(api.createGame).toHaveBeenCalledWith({ mode: 'online', nickname: 'Ana', color: 'black' });
     expect(TestBed.inject(SessionStore).getSeat('on1')).toEqual({ token: 'tk', role: 'black' });
     expect(navigate).toHaveBeenCalledWith(['/game', 'on1']);
+    expect(localStorage.getItem('fatal-chess:nickname')).toBe('Ana');
+  });
+
+  it('preenche o apelido salvo', async () => {
+    localStorage.setItem('fatal-chess:nickname', 'Carla');
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [provideRouter([]), { provide: ApiService, useValue: {} }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('[data-test="nickname"]') as HTMLInputElement;
+    expect(input.value).toBe('Carla');
+    localStorage.clear();
   });
 
   it('jogar local cria a partida, guarda o token e abre a partida', async () => {

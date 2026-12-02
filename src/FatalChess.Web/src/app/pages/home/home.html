@@ -23,6 +23,15 @@
   <div class="card">
     <h2>Partida local</h2>
     <p>Duas pessoas no mesmo aparelho, revezando o tabuleiro.</p>
+    <label class="check">
+      <input
+        type="checkbox"
+        data-test="auto-flip"
+        [checked]="prefsStore.prefs().autoFlipLocal"
+        (change)="prefsStore.updatePrefs({ autoFlipLocal: $any($event.target).checked })"
+      />
+      Girar o tabuleiro para quem vai jogar
+    </label>
     <button type="button" data-test="play-local" [disabled]="busy()" (click)="playLocal()">
       Jogar no mesmo aparelho
     </button>

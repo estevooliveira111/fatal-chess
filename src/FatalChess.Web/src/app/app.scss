@@ -17,3 +17,16 @@
 }
 
 .logo { text-decoration: none; }
+
+.rodape {
+  margin-top: 2rem;
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  opacity: 0.75;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+
+  p { margin: 0; }
+}

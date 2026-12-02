@@ -20,6 +20,11 @@ function fakeHubConnection() {
 
 describe('GamePage', () => {
   async function render(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
+    localStorage.clear();
+    return renderSemLimpar(role, state);
+  }
+
+  async function renderSemLimpar(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
     sessionStorage.clear();
     const api = {
       getGame: vi.fn().mockResolvedValue(state),
@@ -99,6 +104,13 @@ describe('GamePage', () => {
     expect(api.joinGame).toHaveBeenCalledWith('g1', 'Bruno', null);
     expect(el.querySelector('[data-test="join"]')).toBeNull();
     expect(el.querySelector('.player.bottom')?.getAttribute('data-color')).toBe('black');
+  });
+
+  it('partida local com giro automático mostra o lado de quem joga', async () => {
+    localStorage.setItem('fatal-chess:prefs', JSON.stringify({ autoFlipLocal: true }));
+    const { el } = await renderSemLimpar('both', fakeState({ sideToMove: 'black' }));
+    expect(el.querySelector('.player.bottom')?.getAttribute('data-color')).toBe('black');
+    localStorage.clear();
   });
 
   it('espectador não vê botões de jogador', async () => {

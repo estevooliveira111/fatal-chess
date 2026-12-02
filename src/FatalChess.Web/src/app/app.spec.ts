@@ -22,4 +22,16 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('Fatal Chess');
   });
+
+  it('botão limpar dados apaga o localStorage do jogo', async () => {
+    localStorage.setItem('fatal-chess:nickname', 'Ana');
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    (fixture.nativeElement.querySelector('[data-test="clear-data"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(localStorage.getItem('fatal-chess:nickname')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Dados apagados.');
+  });
 });
