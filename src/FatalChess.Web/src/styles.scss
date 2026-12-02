@@ -1,1 +1,40 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  color-scheme: dark;
+  --bg: #17151a;
+  --fg: #ece7df;
+  --accent: #c0392b;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+a { color: #f2c14e; }
+
+button {
+  font: inherit;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(255 255 255 / 8%);
+  color: inherit;
+  cursor: pointer;
+
+  &:disabled { opacity: 0.5; cursor: default; }
+  &.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  &.danger { border-color: #c0392b; color: #ff8a7a; }
+}
+
+input, select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(0 0 0 / 30%);
+  color: inherit;
+}

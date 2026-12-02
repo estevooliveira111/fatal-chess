@@ -1,0 +1,58 @@
+@if (client.notFound()) {
+  <section class="not-found">
+    <h2>Partida não encontrada</h2>
+    <p>Ela pode ter terminado e expirado — nada fica guardado no servidor.</p>
+    <a routerLink="/">Voltar ao início</a>
+  </section>
+} @else if (client.state(); as state) {
+  <section class="game">
+    <div class="board-column">
+      <div class="player top" [attr.data-color]="topColor()">
+        <span class="dot" [class.white]="topColor() === 'white'"></span>
+        {{ playerName(topColor()) }}
+      </div>
+
+      <fc-board
+        [fen]="state.fen"
+        [orientation]="orientation()"
+        [legalMoves]="legalMoves()"
+        [lastMove]="state.lastMove"
+        [checkSquare]="state.checkSquare"
+        [interactive]="client.canMove()"
+        (move)="client.move($event)"
+      />
+
+      <div class="player bottom" [attr.data-color]="bottomColor()">
+        <span class="dot" [class.white]="bottomColor() === 'white'"></span>
+        {{ playerName(bottomColor()) }}
+      </div>
+    </div>
+
+    <aside class="panel">
+      <p class="status" data-test="status" aria-live="polite">{{ status() }}</p>
+
+      @if (client.error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      <fc-move-list [sanMoves]="state.sanMoves" />
+
+      <div class="actions">
+        <button type="button" data-test="flip" (click)="flipped.set(!flipped())">Virar tabuleiro</button>
+
+        @if (client.isPlayer() && state.status === 'inProgress') {
+          <button type="button" data-test="draw" [disabled]="client.busy()" (click)="client.offerDraw()">
+            {{ state.mode === 'local' ? 'Empate' : 'Propor empate' }}
+          </button>
+          <button type="button" data-test="resign" class="danger" [disabled]="client.busy()" (click)="client.resign()">
+            Abandonar
+          </button>
+        }
+      </div>
+
+      <a routerLink="/" class="back">← Início</a>
+    </aside>
+  </section>
+} @else {
+  <p class="loading">Carregando partida…</p>
+}

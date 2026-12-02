@@ -1,0 +1,15 @@
+<section class="home">
+  <p class="tagline">Xadrez online. Sem cadastro, sem rastros: a partida some sozinha quando acaba.</p>
+
+  <div class="card">
+    <h2>Partida local</h2>
+    <p>Duas pessoas no mesmo aparelho, revezando o tabuleiro.</p>
+    <button type="button" class="primary" data-test="play-local" [disabled]="busy()" (click)="playLocal()">
+      Jogar no mesmo aparelho
+    </button>
+  </div>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+</section>
