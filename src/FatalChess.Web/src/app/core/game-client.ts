@@ -25,6 +25,8 @@ export class GameClient {
   readonly error = signal<string | null>(null);
   readonly notFound = signal(false);
   readonly busy = signal(false);
+  /** performance.now() de quando o último estado chegou (para o relógio andar na tela). */
+  readonly receivedAt = signal(0);
 
   protected gameId = '';
   protected token: string | null = null;
@@ -86,6 +88,7 @@ export class GameClient {
     const current = this.state();
     if (current && current.id === state.id && state.version < current.version) return;
     this.state.set(state);
+    this.receivedAt.set(performance.now());
   }
 
   async join(nickname: string): Promise<void> {

@@ -132,6 +132,17 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="join"]')).toBeNull();
   });
 
+  it('partida com relógio mostra os dois tempos', async () => {
+    const { el } = await render('both', fakeState({ clock: { whiteMs: 300_000, blackMs: 180_000, running: null, incrementMs: 0 } }));
+    expect(el.querySelector('.player.bottom fc-clock')?.textContent?.trim()).toBe('5:00');
+    expect(el.querySelector('.player.top fc-clock')?.textContent?.trim()).toBe('3:00');
+  });
+
+  it('partida sem relógio não mostra tempos', async () => {
+    const { el } = await render('both');
+    expect(el.querySelector('fc-clock')).toBeNull();
+  });
+
   it('espectador não vê botões de jogador', async () => {
     const { el } = await render(null);
     expect(el.querySelector('[data-test="resign"]')).toBeNull();

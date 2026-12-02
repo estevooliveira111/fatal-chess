@@ -1,6 +1,15 @@
 <section class="home">
   <p class="tagline">Xadrez online. Sem cadastro, sem rastros: a partida some sozinha quando acaba.</p>
 
+  <label class="time-control">
+    Relógio
+    <select name="timeControl" data-test="time-control" [(ngModel)]="timeControl">
+      @for (tc of timeControls; track tc.value) {
+        <option [value]="tc.value">{{ tc.label }}</option>
+      }
+    </select>
+  </label>
+
   <form class="card" (ngSubmit)="playOnline()">
     <h2>Partida online</h2>
     <p>Crie uma sala e mande o link para o seu adversário.</p>

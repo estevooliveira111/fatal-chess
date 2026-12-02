@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Board } from '../../board/board';
+import { ClockView } from '../../clock/clock';
 import { colorName, statusText } from '../../core/chess';
 import { GameClient } from '../../core/game-client';
 import { GameHub } from '../../core/game-hub';
@@ -11,7 +12,7 @@ import { PrefsStore } from '../../core/prefs-store';
 
 @Component({
   selector: 'fc-game-page',
-  imports: [Board, MoveList, RouterLink, FormsModule],
+  imports: [Board, MoveList, RouterLink, FormsModule, ClockView],
   providers: [GameClient, GameHub],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',

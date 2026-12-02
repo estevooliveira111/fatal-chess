@@ -2,7 +2,10 @@ using Microsoft.Extensions.Options;
 
 namespace FatalChess.Api.Games;
 
-/// <summary>Apaga sozinho as partidas expiradas. Nada é gravado: some da memória e pronto.</summary>
+/// <summary>
+/// Apaga sozinho as partidas expiradas e encerra as que estouraram o tempo.
+/// Nada é gravado: some da memória e pronto.
+/// </summary>
 public sealed class GameCleanupService(
     GameStore store,
     IGameNotifier notifier,
@@ -33,6 +36,9 @@ public sealed class GameCleanupService(
         var removed = 0;
         foreach (var session in store.All)
         {
+            // Relógio: quem estourou o tempo perde, e todos ficam sabendo na hora.
+            if (session.CheckTimeout(now)) await notifier.GameUpdatedAsync(session);
+
             if (!IsExpired(session, now, options.Value) || !store.Remove(session.Id)) continue;
             removed++;
             await notifier.GameRemovedAsync(session.Id);

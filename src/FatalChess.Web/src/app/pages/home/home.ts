@@ -24,15 +24,35 @@ export class Home {
   protected readonly error = signal<string | null>(null);
 
   protected nickname = this.prefsStore.nickname();
+  /** "" = sem relógio; senão "minutos+incremento". */
+  protected timeControl = '';
+  protected readonly timeControls = [
+    { value: '', label: 'Sem relógio' },
+    { value: '3+2', label: '3 min + 2 s' },
+    { value: '5+0', label: '5 min' },
+    { value: '10+0', label: '10 min' },
+    { value: '15+10', label: '15 min + 10 s' },
+  ];
   protected color: ColorChoice = 'random';
 
   playLocal(): Promise<void> {
-    return this.create({ mode: 'local' });
+    return this.create({ mode: 'local', ...this.clock() });
   }
 
   playOnline(): Promise<void> {
     this.prefsStore.setNickname(this.nickname);
-    return this.create({ mode: 'online', nickname: this.nickname.trim() || undefined, color: this.color });
+    return this.create({
+      mode: 'online',
+      nickname: this.nickname.trim() || undefined,
+      color: this.color,
+      ...this.clock(),
+    });
+  }
+
+  private clock(): Pick<CreateGameRequest, 'minutes' | 'incrementSeconds'> {
+    if (!this.timeControl) return {};
+    const [minutes, increment] = this.timeControl.split('+').map(Number);
+    return { minutes, incrementSeconds: increment };
   }
 
   private async create(request: CreateGameRequest): Promise<void> {

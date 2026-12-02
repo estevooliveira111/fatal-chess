@@ -11,6 +11,7 @@ public sealed class GameSession
     private PlayerSlot? _black;
     private Color? _drawOfferedBy;
     private int _spectatorConnections;
+    private ChessClock? _clock;
 
     public GameSession(string id, GameMode mode, DateTimeOffset now)
     {
@@ -64,6 +65,18 @@ public sealed class GameSession
             foreach (var slot in SlotsFor(RoleOfUnsafe(token))) slot.Connections = Math.Max(0, slot.Connections - 1);
             TouchPresence(now);
         }
+    }
+
+    /// <summary>Liga o relógio (chamado logo após criar, antes de alguém conhecer a partida).</summary>
+    public void ConfigureClock(TimeSpan initial, TimeSpan increment)
+    {
+        lock (_sync) _clock = new ChessClock(initial, increment);
+    }
+
+    /// <summary>Se o tempo de alguém acabou, encerra a partida. Retorna true se mudou algo.</summary>
+    public bool CheckTimeout(DateTimeOffset now)
+    {
+        lock (_sync) return CheckTimeoutUnsafe(now);
     }
 
     /// <summary>Coloca o criador da partida. Na partida local, o mesmo token controla as duas cores.</summary>
@@ -125,10 +138,19 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            CheckTimeoutUnsafe(now);
             var error = CheckCanAct(token, requireTurn: true);
             if (error != ActionError.None) return error;
 
             if (!_game.TryMove(uci, out _)) return ActionError.IllegalMove;
+
+            if (_clock is not null)
+            {
+                // O relógio começa depois do 1º lance de cada lado (como nos sites de xadrez).
+                var plies = _game.Moves.Count;
+                if (plies == 2) _clock.Start(Color.White, now);
+                else if (plies > 2) _clock.Press(now);
+            }
 
             _drawOfferedBy = null;
             Touch(now);
@@ -140,6 +162,7 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            CheckTimeoutUnsafe(now);
             var error = CheckCanAct(token, requireTurn: false);
             if (error != ActionError.None) return error;
 
@@ -154,6 +177,7 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            CheckTimeoutUnsafe(now);
             var error = CheckCanAct(token, requireTurn: false);
             if (error != ActionError.None) return error;
 
@@ -187,6 +211,7 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            CheckTimeoutUnsafe(now);
             var position = _game.Current;
             var isCheck = _game.IsCheck;
 
@@ -217,7 +242,7 @@ public sealed class GameSession
                 new PlayersDto(ToPlayerDto(_white), ToPlayerDto(_black)),
                 IsWaitingForOpponent,
                 _drawOfferedBy,
-                null,
+                _clock?.ToDto(now),
                 Version,
                 _spectatorConnections);
         }
@@ -246,6 +271,7 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            CheckTimeoutUnsafe(now);
             var error = CheckCanAct(token, requireTurn: false);
             if (error != ActionError.None) return error;
             if (_drawOfferedBy is not { } offeredBy || offeredBy == ColorActingFor(token)) return ActionError.NoDrawOffer;
@@ -291,7 +317,20 @@ public sealed class GameSession
     {
         TouchPresence(now);
         LastActionAt = now;
-        if (_game.IsOver) FinishedAt ??= now;
+        if (_game.IsOver)
+        {
+            FinishedAt ??= now;
+            _clock?.Stop(now);
+        }
+    }
+
+    private bool CheckTimeoutUnsafe(DateTimeOffset now)
+    {
+        if (_clock?.Flagged(now) is not { } loser || _game.IsOver) return false;
+        _game.Timeout(loser);
+        _drawOfferedBy = null;
+        Touch(now);
+        return true;
     }
 
     /// <summary>Mudança só de presença (conexões): atualiza o estado, mas não segura a partida viva.</summary>

@@ -156,6 +156,14 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
         Assert.Contains("[White \"Brancas\"]", pgn);
     }
 
+    [Fact]
+    public async Task CriarComRelogio_DevolveTempos()
+    {
+        var created = await _client.CreateGame(new CreateGameRequest(GameMode.Local, Minutes: 10, IncrementSeconds: 5));
+
+        Assert.Equal(new ClockDto(600_000, 600_000, null, 5_000), created.State.Clock);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(181, 0)]

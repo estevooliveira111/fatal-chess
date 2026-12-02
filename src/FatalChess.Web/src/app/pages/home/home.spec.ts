@@ -34,6 +34,28 @@ describe('Home', () => {
     expect(localStorage.getItem('fatal-chess:nickname')).toBe('Ana');
   });
 
+  it('controle de tempo escolhido vai para a criação da partida', async () => {
+    sessionStorage.clear();
+    const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'c1', token: 't', role: 'both', state: fakeState() }) };
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+    }).compileComponents();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const select = el.querySelector('[data-test="time-control"]') as HTMLSelectElement;
+    select.value = '3+2';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    (el.querySelector('[data-test="play-local"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(api.createGame).toHaveBeenCalledWith({ mode: 'local', minutes: 3, incrementSeconds: 2 });
+  });
+
   it('preenche o apelido salvo', async () => {
     localStorage.setItem('fatal-chess:nickname', 'Carla');
     await TestBed.configureTestingModule({

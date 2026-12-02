@@ -19,6 +19,9 @@ public sealed class GameService(
         var session = store.TryCreate(request.Mode, _maxActiveGames);
         if (session is null) return null;
 
+        if (request.Minutes is { } minutes)
+            session.ConfigureClock(TimeSpan.FromMinutes(minutes), TimeSpan.FromSeconds(request.IncrementSeconds ?? 0));
+
         var (token, role) = session.SeatCreator(CleanNickname(request.Nickname), request.Color);
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }

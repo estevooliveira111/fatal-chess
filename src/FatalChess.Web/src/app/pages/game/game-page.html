@@ -13,6 +13,9 @@
         @if (state.mode === 'online' && state.players[topColor()]; as p) {
           <span class="presence" [class.online]="p.connected" [attr.title]="p.connected ? 'Conectado' : 'Desconectado'"></span>
         }
+        @if (state.clock; as clock) {
+          <fc-clock class="player-clock" [clock]="clock" [color]="topColor()" [receivedAt]="client.receivedAt()" />
+        }
       </div>
 
       <fc-board
@@ -30,6 +33,9 @@
         {{ playerName(bottomColor()) }}
         @if (state.mode === 'online' && state.players[bottomColor()]; as p) {
           <span class="presence" [class.online]="p.connected" [attr.title]="p.connected ? 'Conectado' : 'Desconectado'"></span>
+        }
+        @if (state.clock; as clock) {
+          <fc-clock class="player-clock" [clock]="clock" [color]="bottomColor()" [receivedAt]="client.receivedAt()" />
         }
       </div>
     </div>
