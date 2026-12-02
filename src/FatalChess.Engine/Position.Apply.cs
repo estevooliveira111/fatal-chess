@@ -13,7 +13,22 @@ public sealed partial class Position
         var captured = board[move.To];
 
         board[move.From] = null;
-        board[move.To] = piece;
+        board[move.To] = move.Promotion is { } promotion ? new Piece(promotion, piece.Color) : piece;
+
+        if ((move.Flags & MoveFlags.EnPassant) != 0)
+        {
+            // O peão capturado está ao lado, na fileira de origem.
+            board[Square.Of(Square.File(move.To), Square.Rank(move.From))] = null;
+        }
+        else if (move.IsCastle)
+        {
+            var rank = Square.Rank(move.From);
+            var (rookFrom, rookTo) = (move.Flags & MoveFlags.CastleKingside) != 0
+                ? (Square.Of(7, rank), Square.Of(5, rank))
+                : (Square.Of(0, rank), Square.Of(3, rank));
+            board[rookTo] = board[rookFrom];
+            board[rookFrom] = null;
+        }
 
         var castling = Castling & ~RightsLostAt(move.From) & ~RightsLostAt(move.To);
         int? enPassant = (move.Flags & MoveFlags.DoublePawnPush) != 0 ? (move.From + move.To) / 2 : null;
