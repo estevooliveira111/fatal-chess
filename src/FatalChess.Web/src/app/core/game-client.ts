@@ -1,7 +1,8 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from './api.service';
 import { errorMessage } from './errors';
+import { GameHub } from './game-hub';
 import { Color, GameState, PlayerRole } from './models';
 import { SessionStore } from './session-store';
 
@@ -10,6 +11,14 @@ import { SessionStore } from './session-store';
 export class GameClient {
   private readonly api = inject(ApiService);
   private readonly seats = inject(SessionStore);
+  private readonly hub = inject(GameHub);
+
+  /** Situação da conexão em tempo real. */
+  readonly connection = this.hub.status;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => void this.hub.disconnect());
+  }
 
   readonly state = signal<GameState | null>(null);
   readonly role = signal<PlayerRole>('spectator');
@@ -51,17 +60,25 @@ export class GameClient {
 
     if (!this.token) {
       await this.refresh();
-      return;
+    } else {
+      // Confere o token salvo no servidor (pode ter expirado).
+      try {
+        const joined = await this.api.joinGame(id, null, this.token);
+        this.applyJoin(joined.token, joined.role);
+        this.applyState(joined.state);
+      } catch (e) {
+        this.handleError(e);
+      }
     }
 
-    // Confere o token salvo no servidor (pode ter expirado).
-    try {
-      const joined = await this.api.joinGame(id, null, this.token);
-      this.applyJoin(joined.token, joined.role);
-      this.state.set(joined.state);
-    } catch (e) {
-      this.handleError(e);
-    }
+    if (this.state()) await this.hub.connect(id, this.token, (state) => this.applyState(state));
+  }
+
+  /** Aplica um estado vindo do servidor, ignorando os mais velhos que o atual. */
+  applyState(state: GameState): void {
+    const current = this.state();
+    if (current && current.id === state.id && state.version < current.version) return;
+    this.state.set(state);
   }
 
   async join(nickname: string): Promise<void> {
@@ -71,7 +88,8 @@ export class GameClient {
     try {
       const joined = await this.api.joinGame(this.gameId, nickname, null);
       this.applyJoin(joined.token, joined.role);
-      this.state.set(joined.state);
+      this.applyState(joined.state);
+      await this.hub.setToken(this.token);
       if (joined.role === 'spectator') this.error.set('A partida já tem dois jogadores. Você está assistindo.');
     } catch (e) {
       this.handleError(e);
@@ -82,14 +100,24 @@ export class GameClient {
 
   async refresh(): Promise<void> {
     try {
-      this.state.set(await this.api.getGame(this.gameId));
+      this.applyState(await this.api.getGame(this.gameId));
     } catch (e) {
       this.handleError(e);
     }
   }
 
-  move(uci: string): Promise<void> {
-    return this.act((token) => this.api.move(this.gameId, token, uci));
+  async move(uci: string): Promise<void> {
+    if (!this.hub.isConnected) return this.act((token) => this.api.move(this.gameId, token, uci));
+
+    // Pelo hub: o novo estado chega por GameUpdated.
+    if (!this.token) return;
+    this.error.set(null);
+    try {
+      const error = await this.hub.makeMove(uci);
+      if (error) this.error.set(error.message);
+    } catch {
+      await this.act((token) => this.api.move(this.gameId, token, uci));
+    }
   }
 
   resign(): Promise<void> {
@@ -120,7 +148,7 @@ export class GameClient {
     this.busy.set(true);
     this.error.set(null);
     try {
-      this.state.set(await call(this.token));
+      this.applyState(await call(this.token));
     } catch (e) {
       this.handleError(e);
       if (!this.notFound()) await this.refresh();

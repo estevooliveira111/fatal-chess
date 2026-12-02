@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ApiService } from './api.service';
+import { GameHub } from './game-hub';
 import { GameClient } from './game-client';
 import { fakeState } from './testing';
 import { SessionStore } from './session-store';
@@ -9,6 +10,7 @@ describe('GameClient', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let client: GameClient;
   let seats: SessionStore;
+  let hub: { connect: ReturnType<typeof vi.fn>; setToken: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; makeMove: ReturnType<typeof vi.fn>; isConnected: boolean; status: () => string };
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -24,7 +26,17 @@ describe('GameClient', () => {
       acceptDraw: vi.fn(),
       declineDraw: vi.fn(),
     };
-    TestBed.configureTestingModule({ providers: [GameClient, { provide: ApiService, useValue: api }] });
+    hub = {
+      connect: vi.fn().mockResolvedValue(undefined),
+      setToken: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      makeMove: vi.fn().mockResolvedValue(null),
+      isConnected: false,
+      status: () => 'disconnected',
+    };
+    TestBed.configureTestingModule({
+      providers: [GameClient, { provide: ApiService, useValue: api }, { provide: GameHub, useValue: hub }],
+    });
     client = TestBed.inject(GameClient);
     seats = TestBed.inject(SessionStore);
   });
@@ -103,5 +115,47 @@ describe('GameClient', () => {
 
     expect(client.notFound()).toBe(true);
     expect(seats.getSeat('g1')).toBeNull();
+  });
+
+  it('conecta no hub depois de carregar', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
+    await client.load('g1');
+    expect(hub.connect).toHaveBeenCalledWith('g1', 't', expect.any(Function));
+  });
+
+  it('atualizações do hub com versão antiga são ignoradas', async () => {
+    await client.load('g1');
+    client.applyState(fakeState({ version: 10, sanMoves: ['e4'] }));
+    client.applyState(fakeState({ version: 9, sanMoves: [] }));
+    expect(client.state()?.sanMoves).toEqual(['e4']);
+  });
+
+  it('com hub conectado o lance vai pelo hub', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'both' });
+    await client.load('g1');
+    hub.isConnected = true;
+
+    await client.move('e2e4');
+
+    expect(hub.makeMove).toHaveBeenCalledWith('e2e4');
+    expect(api['move']).not.toHaveBeenCalled();
+  });
+
+  it('lance rejeitado pelo hub mostra a mensagem', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'both' });
+    await client.load('g1');
+    hub.isConnected = true;
+    hub.makeMove.mockResolvedValue({ error: 'notYourTurn', message: 'Não é a sua vez.' });
+
+    await client.move('e2e4');
+
+    expect(client.error()).toBe('Não é a sua vez.');
+  });
+
+  it('ao entrar pela cadeira livre avisa o hub do token novo', async () => {
+    api['getGame'].mockResolvedValue(fakeState({ mode: 'online', waitingForOpponent: true }));
+    await client.load('g1');
+    await client.join('Bruno');
+    expect(hub.setToken).toHaveBeenCalledWith('novo');
   });
 });

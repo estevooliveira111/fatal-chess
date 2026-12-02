@@ -56,3 +56,14 @@
   gap: 0.5rem;
   input { flex: 1; min-width: 0; }
 }
+
+.presence {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #777;
+
+  &.online { background: #4caf50; }
+}
+
+.warning { color: #f2c14e; margin: 0; }

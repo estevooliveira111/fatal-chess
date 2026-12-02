@@ -29,6 +29,35 @@ public sealed class GameSession
 
     public DateTimeOffset? FinishedAt { get; private set; }
 
+    /// <summary>Aumenta a cada mudança; o cliente descarta estados mais velhos que o que já tem.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Total de conexões SignalR abertas nesta partida (jogadores e espectadores).</summary>
+    public int Connections { get; private set; }
+
+    /// <summary>Registra uma conexão em tempo real. Retorna o papel de quem conectou.</summary>
+    public PlayerRole Connect(string? token, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            Connections++;
+            var role = RoleOfUnsafe(token);
+            foreach (var slot in SlotsFor(role)) slot.Connections++;
+            Touch(now);
+            return role;
+        }
+    }
+
+    public void Disconnect(string? token, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            Connections = Math.Max(0, Connections - 1);
+            foreach (var slot in SlotsFor(RoleOfUnsafe(token))) slot.Connections = Math.Max(0, slot.Connections - 1);
+            Touch(now);
+        }
+    }
+
     /// <summary>Coloca o criador da partida. Na partida local, o mesmo token controla as duas cores.</summary>
     public (string Token, PlayerRole Role) SeatCreator(string nickname, ColorChoice choice)
     {
@@ -180,11 +209,20 @@ public sealed class GameSession
                 new PlayersDto(ToPlayerDto(_white), ToPlayerDto(_black)),
                 IsWaitingForOpponent,
                 _drawOfferedBy,
-                null);
+                null,
+                Version);
         }
     }
 
     private bool IsWaitingForOpponent => _white is null || _black is null;
+
+    private IEnumerable<PlayerSlot> SlotsFor(PlayerRole role) => role switch
+    {
+        PlayerRole.White when _white is not null => [_white],
+        PlayerRole.Black when _black is not null => [_black],
+        PlayerRole.Both when _white is not null && _black is not null => [_white, _black],
+        _ => [],
+    };
 
     private ActionError RespondDraw(string token, DateTimeOffset now, bool accept)
     {
@@ -232,6 +270,7 @@ public sealed class GameSession
 
     private void Touch(DateTimeOffset now)
     {
+        Version++;
         LastActivityAt = now;
         if (_game.IsOver) FinishedAt ??= now;
     }

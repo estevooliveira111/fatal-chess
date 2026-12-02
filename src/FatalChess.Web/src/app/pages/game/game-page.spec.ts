@@ -1,9 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { HUB_CONNECTION_FACTORY } from '../../core/game-hub';
 import { fakeState } from '../../core/testing';
 import { SessionStore } from '../../core/session-store';
 import { GamePage } from './game-page';
+
+function fakeHubConnection() {
+  return {
+    on: () => {},
+    onreconnecting: () => {},
+    onreconnected: () => {},
+    onclose: () => {},
+    start: () => Promise.reject(new Error('sem hub nos testes')),
+    stop: () => Promise.resolve(),
+    invoke: () => Promise.reject(new Error('sem hub')),
+  };
+}
 
 describe('GamePage', () => {
   async function render(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
@@ -23,7 +36,12 @@ describe('GamePage', () => {
     };
     await TestBed.configureTestingModule({
       imports: [GamePage],
-      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+        // Hub falso que nunca conecta: a página usa a API REST.
+        { provide: HUB_CONNECTION_FACTORY, useValue: () => fakeHubConnection() },
+      ],
     }).compileComponents();
     if (role) TestBed.inject(SessionStore).saveSeat('g1', { token: 't', role });
     const fixture = TestBed.createComponent(GamePage);

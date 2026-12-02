@@ -4,13 +4,14 @@ import { RouterLink } from '@angular/router';
 import { Board } from '../../board/board';
 import { colorName, statusText } from '../../core/chess';
 import { GameClient } from '../../core/game-client';
+import { GameHub } from '../../core/game-hub';
 import { Color } from '../../core/models';
 import { MoveList } from '../../move-list/move-list';
 
 @Component({
   selector: 'fc-game-page',
   imports: [Board, MoveList, RouterLink, FormsModule],
-  providers: [GameClient],
+  providers: [GameClient, GameHub],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

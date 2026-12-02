@@ -68,6 +68,8 @@ export interface GameState {
   waitingForOpponent: boolean;
   drawOfferedBy: Color | null;
   clock: Clock | null;
+  /** Aumenta a cada mudança no servidor; estados com versão menor são descartados. */
+  version: number;
 }
 
 export interface CreateGameRequest {

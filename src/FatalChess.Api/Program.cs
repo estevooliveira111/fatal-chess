@@ -28,7 +28,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GameStore>();
-builder.Services.AddSingleton<IGameNotifier, NullGameNotifier>();
+builder.Services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+    options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<GameService>();
 
 var app = builder.Build();
@@ -40,6 +42,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGameEndpoints();
+app.MapHub<GameHub>(GameHub.Path);
 
 app.Run();
 

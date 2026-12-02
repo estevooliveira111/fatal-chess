@@ -18,6 +18,7 @@ export function fakeState(partial: Partial<GameState> = {}): GameState {
     waitingForOpponent: false,
     drawOfferedBy: null,
     clock: null,
+    version: 1,
     ...partial,
   };
 }

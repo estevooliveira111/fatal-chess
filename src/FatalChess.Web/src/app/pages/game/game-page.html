@@ -10,6 +10,9 @@
       <div class="player top" [attr.data-color]="topColor()">
         <span class="dot" [class.white]="topColor() === 'white'"></span>
         {{ playerName(topColor()) }}
+        @if (state.mode === 'online' && state.players[topColor()]; as p) {
+          <span class="presence" [class.online]="p.connected" [attr.title]="p.connected ? 'Conectado' : 'Desconectado'"></span>
+        }
       </div>
 
       <fc-board
@@ -25,11 +28,18 @@
       <div class="player bottom" [attr.data-color]="bottomColor()">
         <span class="dot" [class.white]="bottomColor() === 'white'"></span>
         {{ playerName(bottomColor()) }}
+        @if (state.mode === 'online' && state.players[bottomColor()]; as p) {
+          <span class="presence" [class.online]="p.connected" [attr.title]="p.connected ? 'Conectado' : 'Desconectado'"></span>
+        }
       </div>
     </div>
 
     <aside class="panel">
       <p class="status" data-test="status" aria-live="polite">{{ status() }}</p>
+
+      @if (state.mode === 'online' && client.connection() === 'reconnecting') {
+        <p class="warning" data-test="reconnecting">Conexão caiu — reconectando…</p>
+      }
 
       @if (showInvite()) {
         <div class="invite" data-test="invite">
