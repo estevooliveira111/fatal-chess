@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using FatalChess.Api.Games;
+using Microsoft.AspNetCore.HttpOverrides;
 
 const string DevCorsPolicy = "DevFrontend";
 
@@ -36,7 +38,37 @@ builder.Services.Configure<GameExpirationOptions>(builder.Configuration.GetSecti
 builder.Services.AddSingleton<GameCleanupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GameCleanupService>());
 
+// O Railway fica na frente como proxy: o IP real vem no X-Forwarded-For.
+// ForwardLimit = 1 usa só a entrada que o próprio proxy acrescentou (o cliente não consegue forjar).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Um cliente sozinho não pode encher o servidor de partidas.
+var createLimit = builder.Configuration.GetValue("RateLimit:CreateGamesPerWindow", 20);
+var createWindow = builder.Configuration.GetValue("RateLimit:CreateGamesWindow", TimeSpan.FromMinutes(10));
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy(GameEndpoints.CreateGamePolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = createLimit, Window = createWindow, QueueLimit = 0 }));
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "tooManyRequests", message = "Muitas partidas criadas. Espere alguns minutos." }, token);
+    };
+});
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {

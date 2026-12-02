@@ -2,6 +2,9 @@ namespace FatalChess.Api.Games;
 
 public static class GameEndpoints
 {
+    /// <summary>Limite de criação de partidas por IP (ver Program.cs).</summary>
+    public const string CreateGamePolicy = "create-game";
+
     public static IEndpointRouteBuilder MapGameEndpoints(this IEndpointRouteBuilder app)
     {
         var games = app.MapGroup("/api/games");
@@ -15,7 +18,7 @@ public static class GameEndpoints
             return response is null
                 ? Error(ActionError.ServerFull)
                 : Results.Created($"/api/games/{response.GameId}", response);
-        });
+        }).RequireRateLimiting(CreateGamePolicy);
 
         games.MapGet("/{id}", (string id, GameService service) =>
             service.GetState(id) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));

@@ -16,9 +16,9 @@ public sealed class GameService(
     /// <summary>Cria a partida, ou retorna null se o servidor atingiu o teto de partidas.</summary>
     public JoinResponse? Create(CreateGameRequest request)
     {
-        if (store.Count >= _maxActiveGames) return null;
+        var session = store.TryCreate(request.Mode, _maxActiveGames);
+        if (session is null) return null;
 
-        var session = store.Create(request.Mode);
         var (token, role) = session.SeatCreator(CleanNickname(request.Nickname), request.Color);
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }

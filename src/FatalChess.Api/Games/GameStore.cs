@@ -6,15 +6,24 @@ namespace FatalChess.Api.Games;
 public sealed class GameStore(TimeProvider time)
 {
     private readonly ConcurrentDictionary<string, GameSession> _games = new();
+    private readonly Lock _createLock = new();
 
     public int Count => _games.Count;
 
-    public GameSession Create(GameMode mode)
+    public GameSession Create(GameMode mode) =>
+        TryCreate(mode, int.MaxValue) ?? throw new InvalidOperationException("Limite de partidas atingido.");
+
+    /// <summary>Cria a partida só se houver menos de <paramref name="maxGames"/> (checagem atômica).</summary>
+    public GameSession? TryCreate(GameMode mode, int maxGames)
     {
-        while (true)
+        lock (_createLock)
         {
-            var session = new GameSession(Ids.NewGameId(), mode, time.GetUtcNow());
-            if (_games.TryAdd(session.Id, session)) return session;
+            if (_games.Count >= maxGames) return null;
+            while (true)
+            {
+                var session = new GameSession(Ids.NewGameId(), mode, time.GetUtcNow());
+                if (_games.TryAdd(session.Id, session)) return session;
+            }
         }
     }
 
