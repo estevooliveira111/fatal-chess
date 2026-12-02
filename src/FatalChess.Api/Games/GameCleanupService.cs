@@ -44,11 +44,12 @@ public sealed class GameCleanupService(
 
     public static bool IsExpired(GameSession session, DateTimeOffset now, GameExpirationOptions options)
     {
+        if (now - session.CreatedAt >= options.MaxLifetime) return true;
         if (session.FinishedAt is { } finished) return now - finished >= options.AfterFinished;
         if (session.WaitingForOpponent) return now - session.CreatedAt >= options.WaitingForOpponent;
+        if (session.Connections == 0 && now - session.LastActivityAt >= options.Inactive) return true;
 
-        var idle = now - session.LastActivityAt;
-        if (session.Connections == 0 && idle >= options.Inactive) return true;
-        return idle >= options.MaxIdle;
+        // Só ações de jogo renovam este prazo: ficar conectando/desconectando não segura a partida.
+        return now - session.LastActionAt >= options.MaxIdle;
     }
 }

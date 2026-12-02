@@ -14,8 +14,14 @@ public sealed class GameExpirationOptions
     /// <summary>Tempo para ver o resultado e baixar o PGN depois do fim.</summary>
     public TimeSpan AfterFinished { get; set; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>Limite mesmo com gente conectada, se ninguém mexer em nada.</summary>
+    /// <summary>Limite sem nenhuma ação de jogo, mesmo com gente conectada (conexões não renovam).</summary>
     public TimeSpan MaxIdle { get; set; } = TimeSpan.FromHours(2);
+
+    /// <summary>Tempo de vida máximo de qualquer partida, desde a criação.</summary>
+    public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromHours(12);
+
+    /// <summary>Teto de partidas simultâneas na memória (protege o servidor).</summary>
+    public int MaxActiveGames { get; set; } = 5_000;
 
     /// <summary>De quanto em quanto tempo a limpeza (e a checagem dos relógios) roda.</summary>
     public TimeSpan SweepInterval { get; set; } = TimeSpan.FromSeconds(1);

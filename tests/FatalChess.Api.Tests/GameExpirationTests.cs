@@ -43,7 +43,7 @@ public class GameExpirationTests
     [Fact]
     public async Task SalaSemAdversario_SomeEm10Minutos()
     {
-        var sala = _service.Create(new CreateGameRequest(GameMode.Online));
+        var sala = _service.Create(new CreateGameRequest(GameMode.Online))!;
 
         Assert.True(await ExisteDepois(TimeSpan.FromMinutes(9), sala.GameId));
         Assert.False(await ExisteDepois(TimeSpan.FromMinutes(1), sala.GameId));
@@ -53,7 +53,7 @@ public class GameExpirationTests
     [Fact]
     public async Task PartidaTerminada_SomeEm5Minutos()
     {
-        var partida = _service.Create(new CreateGameRequest(GameMode.Local));
+        var partida = _service.Create(new CreateGameRequest(GameMode.Local))!;
         await _service.ResignAsync(partida.GameId, partida.Token!);
 
         Assert.True(await ExisteDepois(TimeSpan.FromMinutes(4), partida.GameId));
@@ -63,7 +63,7 @@ public class GameExpirationTests
     [Fact]
     public async Task PartidaParadaSemConexao_SomeEm30Minutos()
     {
-        var partida = _service.Create(new CreateGameRequest(GameMode.Local));
+        var partida = _service.Create(new CreateGameRequest(GameMode.Local))!;
 
         Assert.True(await ExisteDepois(TimeSpan.FromMinutes(20), partida.GameId));
         await _service.MoveAsync(partida.GameId, partida.Token!, "e2e4"); // jogada renova o prazo
@@ -74,7 +74,7 @@ public class GameExpirationTests
     [Fact]
     public async Task ComJogadorConectado_NaoExpiraPorInatividade_MasRespeitaLimiteMaximo()
     {
-        var partida = _service.Create(new CreateGameRequest(GameMode.Local));
+        var partida = _service.Create(new CreateGameRequest(GameMode.Local))!;
         _store.TryGet(partida.GameId, out var session);
         session!.Connect(partida.Token, _time.GetUtcNow());
 
@@ -83,11 +83,61 @@ public class GameExpirationTests
     }
 
     [Fact]
+    public async Task ConectarEDesconectar_NaoSeguraAPartidaViva()
+    {
+        var partida = _service.Create(new CreateGameRequest(GameMode.Local))!;
+        _store.TryGet(partida.GameId, out var session);
+
+        // Fica reconectando a cada 10 min por 2 h, sem jogar nada.
+        for (var i = 0; i < 12; i++)
+        {
+            session!.Connect(partida.Token, _time.GetUtcNow());
+            _time.Advance(TimeSpan.FromMinutes(10));
+            session.Disconnect(partida.Token, _time.GetUtcNow());
+            session.Connect(partida.Token, _time.GetUtcNow());
+        }
+
+        await _cleanup.SweepAsync();
+        Assert.False(_store.TryGet(partida.GameId, out _));
+    }
+
+    [Fact]
+    public async Task TempoDeVidaMaximo_MesmoJogando()
+    {
+        var partida = _service.Create(new CreateGameRequest(GameMode.Local))!;
+        var lances = new[] { "a2a3", "a7a6", "b2b3", "b7b6", "c2c3", "c7c6", "d2d3", "d7d6", "e2e3", "e7e6", "f2f3", "f7f6" };
+        _store.TryGet(partida.GameId, out var session);
+        session!.Connect(partida.Token, _time.GetUtcNow()); // jogador conectado o tempo todo
+
+        // Um lance por hora durante 12 h.
+        for (var i = 0; i < 12; i++)
+        {
+            Assert.True(await ExisteDepois(TimeSpan.FromHours(1) - TimeSpan.FromSeconds(1), partida.GameId));
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await _service.MoveAsync(partida.GameId, partida.Token!, lances[i]);
+        }
+
+        await _cleanup.SweepAsync();
+        Assert.False(_store.TryGet(partida.GameId, out _));
+    }
+
+    [Fact]
+    public void TetoDePartidas_RecusaNovas()
+    {
+        var service = new GameService(_store, _time, new NullGameNotifier(),
+            Options.Create(new GameExpirationOptions { MaxActiveGames = 2 }));
+
+        Assert.NotNull(service.Create(new CreateGameRequest(GameMode.Local)));
+        Assert.NotNull(service.Create(new CreateGameRequest(GameMode.Local)));
+        Assert.Null(service.Create(new CreateGameRequest(GameMode.Local)));
+    }
+
+    [Fact]
     public async Task VariasPartidas_SoAsExpiradasSaem()
     {
-        var velha = _service.Create(new CreateGameRequest(GameMode.Online));
+        var velha = _service.Create(new CreateGameRequest(GameMode.Online))!;
         _time.Advance(TimeSpan.FromMinutes(8));
-        var nova = _service.Create(new CreateGameRequest(GameMode.Online));
+        var nova = _service.Create(new CreateGameRequest(GameMode.Online))!;
         _time.Advance(TimeSpan.FromMinutes(3));
 
         Assert.Equal(1, await _cleanup.SweepAsync());

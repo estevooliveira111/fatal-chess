@@ -12,7 +12,9 @@ public static class GameEndpoints
                 return Error(ActionError.InvalidRequest);
 
             var response = service.Create(request);
-            return Results.Created($"/api/games/{response.GameId}", response);
+            return response is null
+                ? Error(ActionError.ServerFull)
+                : Results.Created($"/api/games/{response.GameId}", response);
         });
 
         games.MapGet("/{id}", (string id, GameService service) =>
@@ -54,6 +56,7 @@ public static class GameEndpoints
             ActionError.GameNotFound => StatusCodes.Status404NotFound,
             ActionError.NotAPlayer => StatusCodes.Status403Forbidden,
             ActionError.IllegalMove or ActionError.InvalidRequest => StatusCodes.Status400BadRequest,
+            ActionError.ServerFull => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status409Conflict,
         };
         return Results.Json(new ErrorResponse(error, error.Message()), statusCode: status);

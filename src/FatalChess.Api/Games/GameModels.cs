@@ -37,6 +37,7 @@ public enum ActionError
     IllegalMove,
     NoDrawOffer,
     InvalidRequest,
+    ServerFull,
 }
 
 public static class ActionErrorMessages
@@ -51,6 +52,7 @@ public static class ActionErrorMessages
         ActionError.IllegalMove => "Lance ilegal.",
         ActionError.NoDrawOffer => "Não há proposta de empate para responder.",
         ActionError.InvalidRequest => "Requisição inválida.",
+        ActionError.ServerFull => "Servidor cheio no momento. Tente de novo em alguns minutos.",
         _ => "",
     };
 }

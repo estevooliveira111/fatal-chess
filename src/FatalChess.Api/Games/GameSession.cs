@@ -17,6 +17,7 @@ public sealed class GameSession
         Mode = mode;
         CreatedAt = now;
         LastActivityAt = now;
+        LastActionAt = now;
     }
 
     public string Id { get; }
@@ -25,7 +26,11 @@ public sealed class GameSession
 
     public DateTimeOffset CreatedAt { get; }
 
+    /// <summary>Último evento qualquer (inclui conectar/desconectar).</summary>
     public DateTimeOffset LastActivityAt { get; private set; }
+
+    /// <summary>Última ação de jogo (lance, entrada de jogador, abandono, empate). Conexões não contam.</summary>
+    public DateTimeOffset LastActionAt { get; private set; }
 
     public DateTimeOffset? FinishedAt { get; private set; }
 
@@ -43,7 +48,7 @@ public sealed class GameSession
             Connections++;
             var role = RoleOfUnsafe(token);
             foreach (var slot in SlotsFor(role)) slot.Connections++;
-            Touch(now);
+            TouchPresence(now);
             return role;
         }
     }
@@ -54,7 +59,7 @@ public sealed class GameSession
         {
             Connections = Math.Max(0, Connections - 1);
             foreach (var slot in SlotsFor(RoleOfUnsafe(token))) slot.Connections = Math.Max(0, slot.Connections - 1);
-            Touch(now);
+            TouchPresence(now);
         }
     }
 
@@ -277,11 +282,19 @@ public sealed class GameSession
 
     private static Color ColorOf(PlayerRole role) => role == PlayerRole.Black ? Color.Black : Color.White;
 
+    /// <summary>Ação de jogo: renova os prazos de expiração.</summary>
     private void Touch(DateTimeOffset now)
+    {
+        TouchPresence(now);
+        LastActionAt = now;
+        if (_game.IsOver) FinishedAt ??= now;
+    }
+
+    /// <summary>Mudança só de presença (conexões): atualiza o estado, mas não segura a partida viva.</summary>
+    private void TouchPresence(DateTimeOffset now)
     {
         Version++;
         LastActivityAt = now;
-        if (_game.IsOver) FinishedAt ??= now;
     }
 
     private static PlayerDto? ToPlayerDto(PlayerSlot? slot) =>

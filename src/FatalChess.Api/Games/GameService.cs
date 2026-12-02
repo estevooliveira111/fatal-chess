@@ -1,14 +1,23 @@
 namespace FatalChess.Api.Games;
 
 /// <summary>Casos de uso das partidas, usados pela API REST e pelo hub SignalR.</summary>
-public sealed class GameService(GameStore store, TimeProvider time, IGameNotifier notifier)
+public sealed class GameService(
+    GameStore store,
+    TimeProvider time,
+    IGameNotifier notifier,
+    Microsoft.Extensions.Options.IOptions<GameExpirationOptions>? options = null)
 {
+    private readonly int _maxActiveGames = options?.Value.MaxActiveGames ?? new GameExpirationOptions().MaxActiveGames;
+
     public const int MaxNicknameLength = 20;
 
     private DateTimeOffset Now => time.GetUtcNow();
 
-    public JoinResponse Create(CreateGameRequest request)
+    /// <summary>Cria a partida, ou retorna null se o servidor atingiu o teto de partidas.</summary>
+    public JoinResponse? Create(CreateGameRequest request)
     {
+        if (store.Count >= _maxActiveGames) return null;
+
         var session = store.Create(request.Mode);
         var (token, role) = session.SeatCreator(CleanNickname(request.Nickname), request.Color);
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
