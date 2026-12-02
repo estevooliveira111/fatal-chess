@@ -56,5 +56,11 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 
+# Node / Angular
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+
 # Planejamento privado — NUNCA versionar
 /plan/
