@@ -37,6 +37,16 @@
     <aside class="panel">
       <p class="status" data-test="status" aria-live="polite">{{ status() }}</p>
 
+      @if (state.mode === 'online' && !client.isPlayer() && !client.canJoin()) {
+        <p class="spectating" data-test="spectating">Você está assistindo esta partida.</p>
+      }
+
+      @if (state.spectators > 0) {
+        <p class="spectators" data-test="spectators">
+          {{ state.spectators }} {{ state.spectators === 1 ? 'pessoa assistindo' : 'pessoas assistindo' }}
+        </p>
+      }
+
       @if (state.mode === 'online' && client.connection() === 'reconnecting') {
         <p class="warning" data-test="reconnecting">Conexão caiu — reconectando…</p>
       }

@@ -125,6 +125,13 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="download-pgn"]')).toBeNull();
   });
 
+  it('espectador de partida online cheia vê o aviso e a contagem', async () => {
+    const { el } = await render(null, fakeState({ mode: 'online', spectators: 2 }));
+    expect(el.querySelector('[data-test="spectating"]')?.textContent).toContain('Você está assistindo');
+    expect(el.querySelector('[data-test="spectators"]')?.textContent).toContain('2 pessoas assistindo');
+    expect(el.querySelector('[data-test="join"]')).toBeNull();
+  });
+
   it('espectador não vê botões de jogador', async () => {
     const { el } = await render(null);
     expect(el.querySelector('[data-test="resign"]')).toBeNull();

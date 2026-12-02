@@ -10,6 +10,7 @@ public sealed class GameSession
     private PlayerSlot? _white;
     private PlayerSlot? _black;
     private Color? _drawOfferedBy;
+    private int _spectatorConnections;
 
     public GameSession(string id, GameMode mode, DateTimeOffset now)
     {
@@ -47,6 +48,7 @@ public sealed class GameSession
         {
             Connections++;
             var role = RoleOfUnsafe(token);
+            if (role == PlayerRole.Spectator) _spectatorConnections++;
             foreach (var slot in SlotsFor(role)) slot.Connections++;
             TouchPresence(now);
             return role;
@@ -58,6 +60,7 @@ public sealed class GameSession
         lock (_sync)
         {
             Connections = Math.Max(0, Connections - 1);
+            if (RoleOfUnsafe(token) == PlayerRole.Spectator) _spectatorConnections = Math.Max(0, _spectatorConnections - 1);
             foreach (var slot in SlotsFor(RoleOfUnsafe(token))) slot.Connections = Math.Max(0, slot.Connections - 1);
             TouchPresence(now);
         }
@@ -215,7 +218,8 @@ public sealed class GameSession
                 IsWaitingForOpponent,
                 _drawOfferedBy,
                 null,
-                Version);
+                Version,
+                _spectatorConnections);
         }
     }
 

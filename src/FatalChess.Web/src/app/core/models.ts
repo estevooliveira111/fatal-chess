@@ -70,6 +70,8 @@ export interface GameState {
   clock: Clock | null;
   /** Aumenta a cada mudança no servidor; estados com versão menor são descartados. */
   version: number;
+  /** Quantas conexões estão só assistindo. */
+  spectators: number;
 }
 
 export interface CreateGameRequest {

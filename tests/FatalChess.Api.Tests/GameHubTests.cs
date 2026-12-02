@@ -194,6 +194,24 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
 
         var recebido = await espectador.EsperarAte(s => s.SanMoves.Count == 1);
         Assert.Equal("c4", recebido.SanMoves[0]);
+        Assert.Equal(1, recebido.Spectators);
+    }
+
+    [Fact]
+    public async Task Espectador_NaoPodeJogarPeloHub_ESaidaDiminuiContagem()
+    {
+        var (brancas, _) = await PartidaOnline();
+        var jogador = await Conectar();
+        await jogador.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
+        var espectador = await Conectar();
+        await espectador.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, null, Ct);
+        await jogador.EsperarAte(s => s.Spectators == 1);
+
+        var erro = await espectador.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, "", "e2e4", Ct);
+        Assert.Equal(ActionError.NotAPlayer, erro?.Error);
+
+        await espectador.Connection.StopAsync(Ct);
+        await jogador.EsperarAte(s => s.Spectators == 0);
     }
 
     [Fact]

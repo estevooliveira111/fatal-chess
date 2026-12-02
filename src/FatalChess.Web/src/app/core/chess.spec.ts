@@ -21,6 +21,7 @@ function state(partial: Partial<GameState>): GameState {
     drawOfferedBy: null,
     clock: null,
     version: 1,
+    spectators: 0,
     ...partial,
   };
 }

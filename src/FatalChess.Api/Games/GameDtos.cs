@@ -35,7 +35,8 @@ public sealed record GameStateDto(
     bool WaitingForOpponent,
     Color? DrawOfferedBy,
     ClockDto? Clock,
-    int Version);
+    int Version,
+    int Spectators);
 
 /// <summary>Último lance, com as peças envolvidas (a Etapa 2 usa isso para escolher a animação).</summary>
 public sealed record LastMoveDto(string From, string To, string Uci, string San, PieceType Piece, PieceType? Captured);
