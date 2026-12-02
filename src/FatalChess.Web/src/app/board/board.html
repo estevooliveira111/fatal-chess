@@ -1,0 +1,94 @@
+<div class="board-wrap">
+  <svg
+    #svg
+    class="board"
+    viewBox="0 0 8 8"
+    role="grid"
+    aria-label="Tabuleiro de xadrez"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="drag.set(null)"
+  >
+    @for (sq of squares(); track sq.name) {
+      <g
+        class="square"
+        [attr.data-square]="sq.name"
+        [attr.aria-label]="sq.label"
+        role="gridcell"
+        [class.selectable]="isSelectable(sq.name)"
+        (pointerdown)="onPointerDown($event, sq.name)"
+      >
+        <rect
+          [attr.x]="sq.x"
+          [attr.y]="sq.y"
+          width="1"
+          height="1"
+          [class.light]="sq.light"
+          [class.dark]="!sq.light"
+          [class.last-move]="lastMove()?.from === sq.name || lastMove()?.to === sq.name"
+          [class.selected]="selected() === sq.name"
+          [class.check]="checkSquare() === sq.name"
+        />
+        @if (targets().has(sq.name)) {
+          @if (sq.piece) {
+            <circle class="target capture" [attr.cx]="sq.x + 0.5" [attr.cy]="sq.y + 0.5" r="0.46" />
+          } @else {
+            <circle class="target" [attr.cx]="sq.x + 0.5" [attr.cy]="sq.y + 0.5" r="0.15" />
+          }
+        }
+        @if (sq.piece && drag()?.from !== sq.name) {
+          <text
+            class="piece"
+            [class.white]="sq.piece.color === 'white'"
+            [class.black]="sq.piece.color === 'black'"
+            [attr.data-piece]="sq.piece.color + '-' + sq.piece.type"
+            [attr.x]="sq.x + 0.5"
+            [attr.y]="sq.y + 0.56"
+          >{{ glyph(sq.piece.type) }}</text>
+        }
+      </g>
+    }
+
+    @for (label of fileLabels(); track $index) {
+      <text class="coord file" [attr.x]="$index + 0.94" y="7.94">{{ label }}</text>
+    }
+    @for (label of rankLabels(); track $index) {
+      <text class="coord rank" x="0.05" [attr.y]="$index + 0.2">{{ label }}</text>
+    }
+
+    @if (drag(); as d) {
+      @for (sq of squares(); track sq.name) {
+        @if (sq.name === d.from && sq.piece) {
+          <text
+            class="piece dragging"
+            [class.white]="sq.piece.color === 'white'"
+            [class.black]="sq.piece.color === 'black'"
+            [attr.x]="d.x"
+            [attr.y]="d.y + 0.06"
+          >{{ glyph(sq.piece.type) }}</text>
+        }
+      }
+    }
+  </svg>
+
+  @if (pendingPromotion(); as promo) {
+    <div class="promotion" role="dialog" aria-label="Escolha a peça da promoção">
+      <p>Promover para:</p>
+      <div class="choices">
+        @for (choice of promotionChoices; track choice.letter) {
+          <button
+            type="button"
+            [attr.data-promotion]="choice.letter"
+            [attr.aria-label]="choice.label"
+            [class.white]="promo.color === 'white'"
+            [class.black]="promo.color === 'black'"
+            (click)="choosePromotion(choice.letter)"
+          >
+            {{ glyph(choice.type) }}
+          </button>
+        }
+      </div>
+      <button type="button" class="cancel" (click)="cancelPromotion()">Cancelar</button>
+    </div>
+  }
+</div>
