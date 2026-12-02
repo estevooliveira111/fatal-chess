@@ -1,0 +1,9 @@
+# Só para rodar localmente igual à produção (front + API, sem banco).
+# docker compose up --build  →  http://localhost:8080
+services:
+  fatal-chess:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"

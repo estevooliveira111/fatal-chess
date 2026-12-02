@@ -14,6 +14,8 @@ src/FatalChess.Api      ASP.NET Core: REST + SignalR (porta 5080)
 src/FatalChess.Web      Angular (porta 4200, proxy para a API)
 tests/                  testes xUnit v3 do motor e da API
 scripts/test.sh         roda todos os testes
+Dockerfile              imagem única (Angular + API) usada no Railway
+railway.json            1 réplica, healthcheck /health
 ```
 
 ## Rodando localmente
@@ -39,4 +41,8 @@ Abra http://localhost:4200. O `ng serve` encaminha `/api`, `/hubs` e `/health` p
 Ou separado: `dotnet test FatalChess.slnx` e `cd src/FatalChess.Web && npx ng test --watch=false`.
 
 ## Produção
-https://chess.estevoo-dev.com (Railway).
+https://chess.estevoo-dev.com (Railway, imagem única do `Dockerfile`). Passo a passo em [DEPLOY.md](DEPLOY.md).
+
+```sh
+docker compose up --build   # imagem de produção local em http://localhost:8080
+```

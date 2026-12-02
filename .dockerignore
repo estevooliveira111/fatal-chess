@@ -1,0 +1,14 @@
+# Nada disso entra na imagem
+.git
+.github
+.vscode
+.idea
+.claude
+plan/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+tests/
+*.md
