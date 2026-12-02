@@ -1,0 +1,33 @@
+const string DevCorsPolicy = "DevFrontend";
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Railway define a porta pela variável PORT.
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
+builder.Services.AddCors(options =>
+{
+    // Só para desenvolvimento: em produção o Angular é servido pela própria API (mesma origem).
+    options.AddPolicy(DevCorsPolicy, policy => policy
+        .WithOrigins("http://localhost:4200")
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials());
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors(DevCorsPolicy);
+}
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+app.Run();
+
+public partial class Program;

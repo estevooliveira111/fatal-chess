@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FatalChess.Api/FatalChess.Api.csproj" />
+    <Project Path="src/FatalChess.Engine/FatalChess.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FatalChess.Api.Tests/FatalChess.Api.Tests.csproj" />
+    <Project Path="tests/FatalChess.Engine.Tests/FatalChess.Engine.Tests.csproj" />
+  </Folder>
+</Solution>
