@@ -45,7 +45,7 @@ public sealed partial class Position
             if (_board[sq] is { Type: PieceType.King } p && p.Color == color) return sq;
         }
 
-        throw new InvalidOperationException($"Rei {color} não encontrado.");
+        throw new InvalidOperationException($"Rei {(color == Color.White ? "branco" : "preto")} não encontrado.");
     }
 
     public static Position FromFen(string fen)
@@ -84,7 +84,7 @@ public sealed partial class Position
         foreach (var color in new[] { Color.White, Color.Black })
         {
             var kings = board.Count(p => p is { Type: PieceType.King } k && k.Color == color);
-            if (kings != 1) throw new FormatException($"FEN deve ter exatamente um rei {color}.");
+            if (kings != 1) throw new FormatException($"FEN deve ter exatamente um rei {(color == Color.White ? "branco" : "preto")}.");
         }
 
         return new Position(board, side, castling, ep, half, full);
