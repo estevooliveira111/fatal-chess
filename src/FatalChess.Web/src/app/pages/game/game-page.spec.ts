@@ -1,15 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { fakeState } from '../../core/game-client.spec';
+import { fakeState } from '../../core/testing';
 import { SessionStore } from '../../core/session-store';
 import { GamePage } from './game-page';
 
 describe('GamePage', () => {
-  async function render(role: 'both' | 'black' | null, state = fakeState()) {
+  async function render(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
     sessionStorage.clear();
     const api = {
       getGame: vi.fn().mockResolvedValue(state),
+      joinGame: vi.fn().mockImplementation((_id: string, nick: string | null, token: string | null) =>
+        Promise.resolve(
+          token
+            ? { gameId: 'g1', token, role, state }
+            : { gameId: 'g1', token: 'novo', role: 'black', state: { ...state, waitingForOpponent: false } },
+        ),
+      ),
       move: vi.fn().mockResolvedValue(fakeState({ sideToMove: 'black', sanMoves: ['e4'] })),
       resign: vi.fn().mockResolvedValue(fakeState({ status: 'resignation', result: 'blackWins' })),
       offerDraw: vi.fn(),
@@ -54,6 +61,26 @@ describe('GamePage', () => {
     expect(api.resign).toHaveBeenCalledWith('g1', 't');
     expect(el.querySelector('[data-test="status"]')?.textContent).toContain('Abandono — Pretas vencem');
     expect(el.querySelector('[data-test="resign"]')).toBeNull();
+  });
+
+  it('criador de partida online vê o link de convite', async () => {
+    const { el } = await render('white', fakeState({ mode: 'online', waitingForOpponent: true }));
+    const invite = el.querySelector('[data-test="invite"] input') as HTMLInputElement;
+    expect(invite.value).toBe(`${location.origin}/game/g1`);
+  });
+
+  it('visitante entra pelo link com apelido', async () => {
+    const { el, fixture, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
+    const form = el.querySelector('[data-test="join"]') as HTMLFormElement;
+    const input = form.querySelector('input') as HTMLInputElement;
+    input.value = 'Bruno';
+    input.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(api.joinGame).toHaveBeenCalledWith('g1', 'Bruno', null);
+    expect(el.querySelector('[data-test="join"]')).toBeNull();
+    expect(el.querySelector('.player.bottom')?.getAttribute('data-color')).toBe('black');
   });
 
   it('espectador não vê botões de jogador', async () => {

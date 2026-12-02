@@ -35,6 +35,12 @@ export class GameClient {
     return role === 'both' || role === state.sideToMove;
   });
 
+  /** Visitante pode ocupar a cadeira livre de uma partida online. */
+  readonly canJoin = computed(() => {
+    const state = this.state();
+    return !!state && state.mode === 'online' && state.waitingForOpponent && this.role() === 'spectator';
+  });
+
   async load(id: string): Promise<void> {
     this.gameId = id;
     this.notFound.set(false);
@@ -42,7 +48,36 @@ export class GameClient {
     const seat = this.seats.getSeat(id);
     this.token = seat?.token ?? null;
     this.role.set(seat?.role ?? 'spectator');
-    await this.refresh();
+
+    if (!this.token) {
+      await this.refresh();
+      return;
+    }
+
+    // Confere o token salvo no servidor (pode ter expirado).
+    try {
+      const joined = await this.api.joinGame(id, null, this.token);
+      this.applyJoin(joined.token, joined.role);
+      this.state.set(joined.state);
+    } catch (e) {
+      this.handleError(e);
+    }
+  }
+
+  async join(nickname: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const joined = await this.api.joinGame(this.gameId, nickname, null);
+      this.applyJoin(joined.token, joined.role);
+      this.state.set(joined.state);
+      if (joined.role === 'spectator') this.error.set('A partida já tem dois jogadores. Você está assistindo.');
+    } catch (e) {
+      this.handleError(e);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async refresh(): Promise<void> {
@@ -71,6 +106,13 @@ export class GameClient {
 
   declineDraw(): Promise<void> {
     return this.act((token) => this.api.declineDraw(this.gameId, token));
+  }
+
+  protected applyJoin(token: string | null, role: PlayerRole): void {
+    this.token = token;
+    this.role.set(role);
+    if (token && role !== 'spectator') this.seats.saveSeat(this.gameId, { token, role });
+    else this.seats.removeSeat(this.gameId);
   }
 
   protected async act(call: (token: string) => Promise<GameState>): Promise<void> {

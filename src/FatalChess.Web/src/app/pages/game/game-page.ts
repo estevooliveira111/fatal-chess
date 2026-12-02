@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Board } from '../../board/board';
 import { colorName, statusText } from '../../core/chess';
@@ -8,7 +9,7 @@ import { MoveList } from '../../move-list/move-list';
 
 @Component({
   selector: 'fc-game-page',
-  imports: [Board, MoveList, RouterLink],
+  imports: [Board, MoveList, RouterLink, FormsModule],
   providers: [GameClient],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',
@@ -38,12 +39,32 @@ export class GamePage {
   protected readonly bottomColor = computed<Color>(() => this.orientation());
 
   protected readonly colorName = colorName;
+  protected readonly copied = signal(false);
+  protected joinNickname = '';
+
+  protected readonly inviteLink = computed(() => `${location.origin}/game/${this.id()}`);
+
+  /** Mostrar o convite: partida online esperando o adversário e eu sou o jogador que criou. */
+  protected readonly showInvite = computed(() => {
+    const state = this.client.state();
+    return !!state && state.mode === 'online' && state.waitingForOpponent && this.client.isPlayer();
+  });
 
   constructor() {
     effect(() => {
       const id = this.id();
       untracked(() => void this.client.load(id));
     });
+  }
+
+  protected async copyInvite(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.inviteLink());
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch {
+      this.copied.set(false);
+    }
   }
 
   protected playerName(color: Color): string {

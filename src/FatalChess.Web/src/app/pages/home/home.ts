@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { errorMessage } from '../../core/errors';
+import { ColorChoice, CreateGameRequest } from '../../core/models';
 import { SessionStore } from '../../core/session-store';
 
 @Component({
   selector: 'fc-home',
   templateUrl: './home.html',
   styleUrl: './home.scss',
+  imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Home {
@@ -18,12 +21,23 @@ export class Home {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  async playLocal(): Promise<void> {
+  protected nickname = '';
+  protected color: ColorChoice = 'random';
+
+  playLocal(): Promise<void> {
+    return this.create({ mode: 'local' });
+  }
+
+  playOnline(): Promise<void> {
+    return this.create({ mode: 'online', nickname: this.nickname.trim() || undefined, color: this.color });
+  }
+
+  private async create(request: CreateGameRequest): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     try {
-      const created = await this.api.createGame({ mode: 'local' });
+      const created = await this.api.createGame(request);
       this.seats.saveSeat(created.gameId, { token: created.token!, role: created.role });
       await this.router.navigate(['/game', created.gameId]);
     } catch (e) {

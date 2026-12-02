@@ -1,10 +1,29 @@
 <section class="home">
   <p class="tagline">Xadrez online. Sem cadastro, sem rastros: a partida some sozinha quando acaba.</p>
 
+  <form class="card" (ngSubmit)="playOnline()">
+    <h2>Partida online</h2>
+    <p>Crie uma sala e mande o link para o seu adversário.</p>
+
+    <label>
+      Seu apelido
+      <input name="nickname" data-test="nickname" maxlength="20" placeholder="Convidado" [(ngModel)]="nickname" />
+    </label>
+
+    <fieldset>
+      <legend>Jogar de</legend>
+      <label><input type="radio" name="color" value="white" [(ngModel)]="color" /> Brancas</label>
+      <label><input type="radio" name="color" value="black" [(ngModel)]="color" /> Pretas</label>
+      <label><input type="radio" name="color" value="random" [(ngModel)]="color" /> Sorteio</label>
+    </fieldset>
+
+    <button type="submit" class="primary" data-test="play-online" [disabled]="busy()">Criar partida online</button>
+  </form>
+
   <div class="card">
     <h2>Partida local</h2>
     <p>Duas pessoas no mesmo aparelho, revezando o tabuleiro.</p>
-    <button type="button" class="primary" data-test="play-local" [disabled]="busy()" (click)="playLocal()">
+    <button type="button" data-test="play-local" [disabled]="busy()" (click)="playLocal()">
       Jogar no mesmo aparelho
     </button>
   </div>

@@ -2,10 +2,36 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { SessionStore } from '../../core/session-store';
-import { fakeState } from '../../core/game-client.spec';
+import { fakeState } from '../../core/testing';
 import { Home } from './home';
 
 describe('Home', () => {
+  it('criar partida online envia apelido e cor e abre a partida', async () => {
+    sessionStorage.clear();
+    const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'on1', token: 'tk', role: 'black', state: fakeState() }) };
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+    }).compileComponents();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const input = el.querySelector('[data-test="nickname"]') as HTMLInputElement;
+    input.value = '  Ana ';
+    input.dispatchEvent(new Event('input'));
+    const black = el.querySelector('input[value="black"]') as HTMLInputElement;
+    black.click();
+    await fixture.whenStable();
+    (el.querySelector('[data-test="play-online"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(api.createGame).toHaveBeenCalledWith({ mode: 'online', nickname: 'Ana', color: 'black' });
+    expect(TestBed.inject(SessionStore).getSeat('on1')).toEqual({ token: 'tk', role: 'black' });
+    expect(navigate).toHaveBeenCalledWith(['/game', 'on1']);
+  });
+
   it('jogar local cria a partida, guarda o token e abre a partida', async () => {
     sessionStorage.clear();
     const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'abc', token: 'tok', role: 'both', state: fakeState() }) };

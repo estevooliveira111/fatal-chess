@@ -31,6 +31,24 @@
     <aside class="panel">
       <p class="status" data-test="status" aria-live="polite">{{ status() }}</p>
 
+      @if (showInvite()) {
+        <div class="invite" data-test="invite">
+          <p>Mande este link para o seu adversário:</p>
+          <div class="invite-row">
+            <input readonly [value]="inviteLink()" aria-label="Link de convite" (focus)="$any($event.target).select()" />
+            <button type="button" data-test="copy-invite" (click)="copyInvite()">{{ copied() ? 'Copiado!' : 'Copiar' }}</button>
+          </div>
+        </div>
+      }
+
+      @if (client.canJoin()) {
+        <form class="join" data-test="join" (ngSubmit)="client.join(joinNickname)">
+          <p>Esta partida está esperando um adversário.</p>
+          <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="joinNickname" />
+          <button type="submit" class="primary" [disabled]="client.busy()">Entrar na partida</button>
+        </form>
+      }
+
       @if (client.error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }

@@ -14,6 +14,17 @@ public sealed class GameService(GameStore store, TimeProvider time, IGameNotifie
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }
 
+    public async Task<JoinResponse?> JoinAsync(string id, JoinRequest request)
+    {
+        if (!store.TryGet(id, out var session)) return null;
+
+        var before = session.RoleOf(request.Token);
+        var (token, role) = session.Join(request.Token, CleanNickname(request.Nickname), Now);
+        if (before == PlayerRole.Spectator && role != PlayerRole.Spectator) await notifier.GameUpdatedAsync(session);
+
+        return new JoinResponse(session.Id, token, role, session.ToState(Now));
+    }
+
     public GameStateDto? GetState(string id) => store.TryGet(id, out var session) ? session.ToState(Now) : null;
 
     public string? GetPgn(string id) => store.TryGet(id, out var session) ? session.ToPgn() : null;

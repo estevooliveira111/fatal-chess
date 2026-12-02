@@ -2,29 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ApiService } from './api.service';
 import { GameClient } from './game-client';
-import { GameState } from './models';
+import { fakeState } from './testing';
 import { SessionStore } from './session-store';
-
-export function fakeState(partial: Partial<GameState> = {}): GameState {
-  return {
-    id: 'g1',
-    mode: 'local',
-    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-    sideToMove: 'white',
-    status: 'inProgress',
-    result: 'ongoing',
-    isCheck: false,
-    checkSquare: null,
-    lastMove: null,
-    sanMoves: [],
-    legalMoves: ['e2e4'],
-    players: { white: { nickname: 'Brancas', connected: false }, black: { nickname: 'Pretas', connected: false } },
-    waitingForOpponent: false,
-    drawOfferedBy: null,
-    clock: null,
-    ...partial,
-  };
-}
 
 describe('GameClient', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
@@ -35,6 +14,10 @@ describe('GameClient', () => {
     sessionStorage.clear();
     api = {
       getGame: vi.fn().mockResolvedValue(fakeState()),
+      joinGame: vi.fn().mockImplementation((_id: string, _nick: string | null, token: string | null) => {
+        const role = token ? (JSON.parse(sessionStorage.getItem('fatal-chess:game:g1') ?? '{}').role ?? 'spectator') : 'black';
+        return Promise.resolve({ gameId: 'g1', token: token ?? 'novo', role, state: fakeState() });
+      }),
       move: vi.fn().mockResolvedValue(fakeState({ sideToMove: 'black', sanMoves: ['e4'] })),
       resign: vi.fn(),
       offerDraw: vi.fn(),
@@ -69,7 +52,12 @@ describe('GameClient', () => {
   });
 
   it('não pode jogar com a partida encerrada', async () => {
-    api['getGame'].mockResolvedValue(fakeState({ status: 'checkmate', result: 'blackWins' }));
+    api['joinGame'].mockResolvedValue({
+      gameId: 'g1',
+      token: 't',
+      role: 'both',
+      state: fakeState({ status: 'checkmate', result: 'blackWins' }),
+    });
     seats.saveSeat('g1', { token: 't', role: 'both' });
     await client.load('g1');
     expect(client.canMove()).toBe(false);
@@ -85,12 +73,31 @@ describe('GameClient', () => {
     await client.move('e2e5');
 
     expect(client.error()).toBe('Lance ilegal.');
-    expect(api['getGame']).toHaveBeenCalledTimes(2);
+    expect(api['getGame']).toHaveBeenCalledTimes(1);
+  });
+
+  it('com token salvo confirma o lugar no servidor', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
+    await client.load('g1');
+    expect(api['joinGame']).toHaveBeenCalledWith('g1', null, 't');
+    expect(client.role()).toBe('white');
+  });
+
+  it('visitante entra na cadeira livre e guarda o token', async () => {
+    api['getGame'].mockResolvedValue(fakeState({ mode: 'online', waitingForOpponent: true }));
+    await client.load('g1');
+    expect(client.canJoin()).toBe(true);
+
+    await client.join('Bruno');
+
+    expect(api['joinGame']).toHaveBeenCalledWith('g1', 'Bruno', null);
+    expect(client.role()).toBe('black');
+    expect(seats.getSeat('g1')).toEqual({ token: 'novo', role: 'black' });
   });
 
   it('partida inexistente marca notFound e esquece o token', async () => {
     seats.saveSeat('g1', { token: 't', role: 'both' });
-    api['getGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    api['joinGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
 
     await client.load('g1');
 

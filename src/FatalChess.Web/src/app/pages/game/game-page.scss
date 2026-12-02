@@ -44,3 +44,15 @@
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .back { opacity: 0.8; }
 .loading, .not-found { text-align: center; padding: 2rem; }
+
+.invite, .join {
+  display: grid;
+  gap: 0.5rem;
+  p { margin: 0; }
+}
+
+.invite-row {
+  display: flex;
+  gap: 0.5rem;
+  input { flex: 1; min-width: 0; }
+}

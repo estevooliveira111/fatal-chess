@@ -18,6 +18,9 @@ public static class GameEndpoints
         games.MapGet("/{id}", (string id, GameService service) =>
             service.GetState(id) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
 
+        games.MapPost("/{id}/join", async (string id, JoinRequest request, GameService service) =>
+            await service.JoinAsync(id, request) is { } response ? Results.Ok(response) : Error(ActionError.GameNotFound));
+
         games.MapGet("/{id}/pgn", (string id, GameService service) =>
             service.GetPgn(id) is { } pgn
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")

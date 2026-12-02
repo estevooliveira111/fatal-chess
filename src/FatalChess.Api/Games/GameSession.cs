@@ -55,6 +55,30 @@ public sealed class GameSession
         }
     }
 
+    /// <summary>
+    /// Entra na partida: com token válido volta ao próprio lugar; sem token ocupa a cadeira livre
+    /// (partida online); se não houver lugar, entra como espectador.
+    /// </summary>
+    public (string? Token, PlayerRole Role) Join(string? token, string nickname, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var role = RoleOfUnsafe(token);
+            if (role != PlayerRole.Spectator) return (token, role);
+
+            if (Mode == GameMode.Online && !_game.IsOver && IsWaitingForOpponent)
+            {
+                var slot = new PlayerSlot(Ids.NewToken(), nickname);
+                if (_white is null) _white = slot;
+                else _black = slot;
+                Touch(now);
+                return (slot.Token, _white == slot ? PlayerRole.White : PlayerRole.Black);
+            }
+
+            return (null, PlayerRole.Spectator);
+        }
+    }
+
     public PlayerRole RoleOf(string? token)
     {
         lock (_sync) return RoleOfUnsafe(token);
