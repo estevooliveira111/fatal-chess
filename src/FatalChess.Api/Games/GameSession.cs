@@ -1,0 +1,217 @@
+using FatalChess.Engine;
+
+namespace FatalChess.Api.Games;
+
+/// <summary>Uma partida viva na memória do servidor. Todos os métodos são thread-safe.</summary>
+public sealed class GameSession
+{
+    private readonly Lock _sync = new();
+    private readonly Game _game = new();
+    private PlayerSlot? _white;
+    private PlayerSlot? _black;
+    private Color? _drawOfferedBy;
+
+    public GameSession(string id, GameMode mode, DateTimeOffset now)
+    {
+        Id = id;
+        Mode = mode;
+        CreatedAt = now;
+        LastActivityAt = now;
+    }
+
+    public string Id { get; }
+
+    public GameMode Mode { get; }
+
+    public DateTimeOffset CreatedAt { get; }
+
+    public DateTimeOffset LastActivityAt { get; private set; }
+
+    public DateTimeOffset? FinishedAt { get; private set; }
+
+    /// <summary>Coloca o criador da partida. Na partida local, o mesmo token controla as duas cores.</summary>
+    public (string Token, PlayerRole Role) SeatCreator(string nickname, ColorChoice choice)
+    {
+        lock (_sync)
+        {
+            var token = Ids.NewToken();
+            if (Mode == GameMode.Local)
+            {
+                _white = new PlayerSlot(token, "Brancas");
+                _black = new PlayerSlot(token, "Pretas");
+                return (token, PlayerRole.Both);
+            }
+
+            var color = choice switch
+            {
+                ColorChoice.White => Color.White,
+                ColorChoice.Black => Color.Black,
+                _ => Random.Shared.Next(2) == 0 ? Color.White : Color.Black,
+            };
+            var slot = new PlayerSlot(token, nickname);
+            if (color == Color.White) _white = slot;
+            else _black = slot;
+            return (token, color == Color.White ? PlayerRole.White : PlayerRole.Black);
+        }
+    }
+
+    public PlayerRole RoleOf(string? token)
+    {
+        lock (_sync) return RoleOfUnsafe(token);
+    }
+
+    public ActionError TryMove(string token, string uci, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var error = CheckCanAct(token, requireTurn: true);
+            if (error != ActionError.None) return error;
+
+            if (!_game.TryMove(uci, out _)) return ActionError.IllegalMove;
+
+            _drawOfferedBy = null;
+            Touch(now);
+            return ActionError.None;
+        }
+    }
+
+    public ActionError Resign(string token, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var error = CheckCanAct(token, requireTurn: false);
+            if (error != ActionError.None) return error;
+
+            _game.Resign(ColorActingFor(token));
+            Touch(now);
+            return ActionError.None;
+        }
+    }
+
+    /// <summary>Propõe empate. Se o adversário já tinha proposto, o empate é aceito. Na partida local é imediato.</summary>
+    public ActionError OfferDraw(string token, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var error = CheckCanAct(token, requireTurn: false);
+            if (error != ActionError.None) return error;
+
+            var color = ColorActingFor(token);
+            if (Mode == GameMode.Local || _drawOfferedBy == color.Opponent()) _game.AgreeDraw();
+            else _drawOfferedBy = color;
+
+            Touch(now);
+            return ActionError.None;
+        }
+    }
+
+    public ActionError AcceptDraw(string token, DateTimeOffset now) => RespondDraw(token, now, accept: true);
+
+    public ActionError DeclineDraw(string token, DateTimeOffset now) => RespondDraw(token, now, accept: false);
+
+    public string ToPgn()
+    {
+        lock (_sync)
+        {
+            return Notation.ToPgn(_game, new Dictionary<string, string>
+            {
+                ["Date"] = CreatedAt.UtcDateTime.ToString("yyyy.MM.dd"),
+                ["White"] = _white?.Nickname ?? "?",
+                ["Black"] = _black?.Nickname ?? "?",
+            });
+        }
+    }
+
+    public GameStateDto ToState(DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            var position = _game.Current;
+            var isCheck = _game.IsCheck;
+
+            LastMoveDto? lastMove = null;
+            var sanMoves = Notation.SanMoves(_game);
+            if (_game.Moves.Count > 0)
+            {
+                var move = _game.Moves[^1];
+                var before = _game.Positions[^2];
+                var piece = before[move.From]!.Value.Type;
+                PieceType? captured = (move.Flags & MoveFlags.EnPassant) != 0 ? PieceType.Pawn : before[move.To]?.Type;
+                lastMove = new LastMoveDto(Square.Name(move.From), Square.Name(move.To), move.ToUci(), sanMoves[^1],
+                    piece, captured);
+            }
+
+            return new GameStateDto(
+                Id,
+                Mode,
+                position.ToFen(),
+                position.SideToMove,
+                _game.Status,
+                _game.Result,
+                isCheck,
+                isCheck ? Square.Name(position.KingSquare(position.SideToMove)) : null,
+                lastMove,
+                sanMoves,
+                _game.LegalMoves().Select(m => m.ToUci()).ToList(),
+                new PlayersDto(ToPlayerDto(_white), ToPlayerDto(_black)),
+                IsWaitingForOpponent,
+                _drawOfferedBy,
+                null);
+        }
+    }
+
+    private bool IsWaitingForOpponent => _white is null || _black is null;
+
+    private ActionError RespondDraw(string token, DateTimeOffset now, bool accept)
+    {
+        lock (_sync)
+        {
+            var error = CheckCanAct(token, requireTurn: false);
+            if (error != ActionError.None) return error;
+            if (_drawOfferedBy is not { } offeredBy || offeredBy == ColorActingFor(token)) return ActionError.NoDrawOffer;
+
+            if (accept) _game.AgreeDraw();
+            _drawOfferedBy = null;
+            Touch(now);
+            return ActionError.None;
+        }
+    }
+
+    private ActionError CheckCanAct(string? token, bool requireTurn)
+    {
+        var role = RoleOfUnsafe(token);
+        if (role == PlayerRole.Spectator) return ActionError.NotAPlayer;
+        if (_game.IsOver) return ActionError.GameOver;
+        if (IsWaitingForOpponent) return ActionError.WaitingForOpponent;
+        if (requireTurn && role != PlayerRole.Both && ColorOf(role) != _game.Current.SideToMove)
+            return ActionError.NotYourTurn;
+        return ActionError.None;
+    }
+
+    private PlayerRole RoleOfUnsafe(string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return PlayerRole.Spectator;
+        if (Mode == GameMode.Local) return _white?.Token == token ? PlayerRole.Both : PlayerRole.Spectator;
+        if (_white?.Token == token) return PlayerRole.White;
+        if (_black?.Token == token) return PlayerRole.Black;
+        return PlayerRole.Spectator;
+    }
+
+    /// <summary>Cor de quem age: na partida local é sempre a cor da vez.</summary>
+    private Color ColorActingFor(string token)
+    {
+        var role = RoleOfUnsafe(token);
+        return role == PlayerRole.Both ? _game.Current.SideToMove : ColorOf(role);
+    }
+
+    private static Color ColorOf(PlayerRole role) => role == PlayerRole.Black ? Color.Black : Color.White;
+
+    private void Touch(DateTimeOffset now)
+    {
+        LastActivityAt = now;
+        if (_game.IsOver) FinishedAt ??= now;
+    }
+
+    private static PlayerDto? ToPlayerDto(PlayerSlot? slot) =>
+        slot is null ? null : new PlayerDto(slot.Nickname, slot.Connections > 0);
+}

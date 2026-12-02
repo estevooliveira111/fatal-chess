@@ -1,3 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FatalChess.Api.Games;
+
 const string DevCorsPolicy = "DevFrontend";
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +23,14 @@ builder.Services.AddCors(options =>
         .AllowCredentials());
 });
 
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<GameStore>();
+builder.Services.AddSingleton<IGameNotifier, NullGameNotifier>();
+builder.Services.AddSingleton<GameService>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -27,6 +39,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGameEndpoints();
 
 app.Run();
 

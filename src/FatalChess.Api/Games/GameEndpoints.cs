@@ -1,0 +1,58 @@
+namespace FatalChess.Api.Games;
+
+public static class GameEndpoints
+{
+    public static IEndpointRouteBuilder MapGameEndpoints(this IEndpointRouteBuilder app)
+    {
+        var games = app.MapGroup("/api/games");
+
+        games.MapPost("/", (CreateGameRequest request, GameService service) =>
+        {
+            if (request.Minutes is < 1 or > 180 || request.IncrementSeconds is < 0 or > 60)
+                return Error(ActionError.InvalidRequest);
+
+            var response = service.Create(request);
+            return Results.Created($"/api/games/{response.GameId}", response);
+        });
+
+        games.MapGet("/{id}", (string id, GameService service) =>
+            service.GetState(id) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
+
+        games.MapGet("/{id}/pgn", (string id, GameService service) =>
+            service.GetPgn(id) is { } pgn
+                ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")
+                : Error(ActionError.GameNotFound));
+
+        games.MapPost("/{id}/moves", async (string id, MoveRequest request, GameService service) =>
+            ToResult(await service.MoveAsync(id, request.Token, request.Uci)));
+
+        games.MapPost("/{id}/resign", async (string id, TokenRequest request, GameService service) =>
+            ToResult(await service.ResignAsync(id, request.Token)));
+
+        games.MapPost("/{id}/draw/offer", async (string id, TokenRequest request, GameService service) =>
+            ToResult(await service.OfferDrawAsync(id, request.Token)));
+
+        games.MapPost("/{id}/draw/accept", async (string id, TokenRequest request, GameService service) =>
+            ToResult(await service.AcceptDrawAsync(id, request.Token)));
+
+        games.MapPost("/{id}/draw/decline", async (string id, TokenRequest request, GameService service) =>
+            ToResult(await service.DeclineDrawAsync(id, request.Token)));
+
+        return app;
+    }
+
+    private static IResult ToResult((GameStateDto? State, ActionError Error) outcome) =>
+        outcome.Error == ActionError.None ? Results.Ok(outcome.State) : Error(outcome.Error);
+
+    public static IResult Error(ActionError error)
+    {
+        var status = error switch
+        {
+            ActionError.GameNotFound => StatusCodes.Status404NotFound,
+            ActionError.NotAPlayer => StatusCodes.Status403Forbidden,
+            ActionError.IllegalMove or ActionError.InvalidRequest => StatusCodes.Status400BadRequest,
+            _ => StatusCodes.Status409Conflict,
+        };
+        return Results.Json(new ErrorResponse(error, error.Message()), statusCode: status);
+    }
+}
