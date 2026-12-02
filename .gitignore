@@ -55,4 +55,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
-./plan
+
+# Planejamento privado — NUNCA versionar
+/plan/
