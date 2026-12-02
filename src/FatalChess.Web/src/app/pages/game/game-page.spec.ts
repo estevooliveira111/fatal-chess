@@ -113,6 +113,18 @@ describe('GamePage', () => {
     localStorage.clear();
   });
 
+  it('partida terminada mostra o botão Baixar PGN', async () => {
+    const { el } = await render('both', fakeState({ status: 'checkmate', result: 'whiteWins' }));
+    const link = el.querySelector('[data-test="download-pgn"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/api/games/g1/pgn');
+    expect(link.hasAttribute('download')).toBe(true);
+  });
+
+  it('partida em andamento não mostra Baixar PGN', async () => {
+    const { el } = await render('both');
+    expect(el.querySelector('[data-test="download-pgn"]')).toBeNull();
+  });
+
   it('espectador não vê botões de jogador', async () => {
     const { el } = await render(null);
     expect(el.querySelector('[data-test="resign"]')).toBeNull();

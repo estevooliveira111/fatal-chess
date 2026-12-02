@@ -78,6 +78,13 @@
         }
       </div>
 
+      @if (state.status !== 'inProgress') {
+        <div class="finished">
+          <a class="button" data-test="download-pgn" [href]="pgnUrl()" download>Baixar PGN</a>
+          <small>A partida será apagada do servidor em poucos minutos.</small>
+        </div>
+      }
+
       <a routerLink="/" class="back">← Início</a>
     </aside>
   </section>
