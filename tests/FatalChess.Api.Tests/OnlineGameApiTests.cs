@@ -1,13 +1,17 @@
 using System.Net;
 using FatalChess.Api.Games;
 using FatalChess.Engine;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace FatalChess.Api.Tests;
 
 public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    // Muitas partidas por teste: o limite de criação por IP fica alto aqui (ele tem testes próprios em RateLimitTests).
+    private readonly HttpClient _client = factory
+        .WithWebHostBuilder(b => b.UseSetting("RateLimit:CreateGamesPerWindow", "10000"))
+        .CreateClient();
 
     private async Task<(JoinResponse Brancas, JoinResponse Pretas)> CriarEEntrar()
     {
@@ -107,6 +111,17 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
         var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task EstadoDaPartida_NaoTemMaisContagemDeEspectadores()
+    {
+        var (brancas, _) = await CriarEEntrar();
+
+        var json = await (await _client.GetAs($"/api/games/{brancas.GameId}", brancas.Token))
+            .Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("spectator", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

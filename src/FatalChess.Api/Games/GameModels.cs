@@ -16,7 +16,9 @@ public enum PlayerRole
 
     /// <summary>Partida local: o mesmo token joga com as duas cores.</summary>
     Both,
-    Spectator,
+
+    /// <summary>Não é jogador desta partida (só uso interno: nunca vai para o cliente).</summary>
+    None,
 }
 
 public enum ColorChoice

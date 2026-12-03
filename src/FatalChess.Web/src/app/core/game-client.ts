@@ -26,7 +26,8 @@ export class GameClient {
   }
 
   readonly state = signal<GameState | null>(null);
-  readonly role = signal<PlayerRole>('spectator');
+  /** null = ainda não é jogador desta partida (veio pelo convite e não entrou). */
+  readonly role = signal<PlayerRole | null>(null);
   readonly error = signal<string | null>(null);
   readonly notFound = signal(false);
   /** Chegou sem token (pelo link de convite): precisa entrar com um apelido para ver a partida. */
@@ -38,13 +39,13 @@ export class GameClient {
   protected gameId = '';
   protected token: string | null = null;
 
-  /** Cor de quem está nesta tela (null = espectador ou partida local). */
+  /** Cor de quem está nesta tela (null = partida local ou ainda sem lugar). */
   readonly myColor = computed<Color | null>(() => {
     const role = this.role();
     return role === 'white' || role === 'black' ? role : null;
   });
 
-  readonly isPlayer = computed(() => this.role() !== 'spectator');
+  readonly isPlayer = computed(() => this.role() !== null);
 
   readonly canMove = computed(() => {
     const state = this.state();
@@ -64,7 +65,7 @@ export class GameClient {
     this.error.set(null);
     const seat = this.seats.getSeat(id);
     this.token = seat?.token ?? null;
-    this.role.set(seat?.role ?? 'spectator');
+    this.role.set(seat?.role ?? null);
 
     // Partida privada: sem token não dá para ver nada; só tentar entrar com um apelido.
     if (!this.token) {
@@ -158,11 +159,10 @@ export class GameClient {
     return this.act((token) => this.api.declineDraw(this.gameId, token));
   }
 
-  protected applyJoin(token: string | null, role: PlayerRole): void {
+  protected applyJoin(token: string, role: PlayerRole): void {
     this.token = token;
     this.role.set(role);
-    if (token && role !== 'spectator') this.seats.saveSeat(this.gameId, { token, role });
-    else this.seats.removeSeat(this.gameId);
+    this.seats.saveSeat(this.gameId, { token, role });
   }
 
   protected async act(call: (token: string) => Promise<GameState>): Promise<void> {

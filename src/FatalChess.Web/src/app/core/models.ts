@@ -3,7 +3,8 @@
 export type Color = 'white' | 'black';
 export type PieceType = 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king';
 export type GameMode = 'local' | 'online';
-export type PlayerRole = 'white' | 'black' | 'both' | 'spectator';
+/** Partida privada: só existem jogadores (sem espectador). */
+export type PlayerRole = 'white' | 'black' | 'both';
 export type ColorChoice = 'white' | 'black' | 'random';
 export type GameStatus =
   | 'inProgress'
@@ -70,8 +71,6 @@ export interface GameState {
   clock: Clock | null;
   /** Aumenta a cada mudança no servidor; estados com versão menor são descartados. */
   version: number;
-  /** Quantas conexões estão só assistindo. */
-  spectators: number;
 }
 
 export interface CreateGameRequest {
@@ -84,7 +83,7 @@ export interface CreateGameRequest {
 
 export interface JoinResponse {
   gameId: string;
-  token: string | null;
+  token: string;
   role: PlayerRole;
   state: GameState;
 }

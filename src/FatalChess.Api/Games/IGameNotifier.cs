@@ -1,6 +1,6 @@
 namespace FatalChess.Api.Games;
 
-/// <summary>Avisa quem está assistindo a partida que o estado mudou.</summary>
+/// <summary>Avisa os jogadores da partida que o estado mudou.</summary>
 public interface IGameNotifier
 {
     Task GameUpdatedAsync(GameSession session);

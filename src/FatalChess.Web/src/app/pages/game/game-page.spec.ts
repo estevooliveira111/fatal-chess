@@ -116,6 +116,11 @@ describe('GamePage', () => {
     expect(api.getGame).not.toHaveBeenCalled();
   });
 
+  it('não existe mais aviso de espectador', async () => {
+    const { el } = await render('white', fakeState({ mode: 'online' }));
+    expect(el.textContent).not.toContain('assistindo');
+  });
+
   it('visitante entra pelo link com apelido', async () => {
     const { el, fixture, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
     const form = el.querySelector('[data-test="join"]') as HTMLFormElement;

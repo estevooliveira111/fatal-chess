@@ -10,7 +10,6 @@ public sealed class GameSession
     private PlayerSlot? _white;
     private PlayerSlot? _black;
     private Color? _drawOfferedBy;
-    private int _spectatorConnections;
     private ChessClock? _clock;
 
     public GameSession(string id, GameMode mode, DateTimeOffset now)
@@ -39,7 +38,7 @@ public sealed class GameSession
     /// <summary>Aumenta a cada mudança; o cliente descarta estados mais velhos que o que já tem.</summary>
     public int Version { get; private set; }
 
-    /// <summary>Total de conexões SignalR abertas nesta partida (jogadores e espectadores).</summary>
+    /// <summary>Total de conexões SignalR abertas nesta partida (só jogadores entram).</summary>
     public int Connections { get; private set; }
 
     /// <summary>Registra uma conexão em tempo real. Retorna o papel de quem conectou.</summary>
@@ -49,7 +48,6 @@ public sealed class GameSession
         {
             Connections++;
             var role = RoleOfUnsafe(token);
-            if (role == PlayerRole.Spectator) _spectatorConnections++;
             foreach (var slot in SlotsFor(role)) slot.Connections++;
             TouchPresence(now);
             return role;
@@ -61,7 +59,6 @@ public sealed class GameSession
         lock (_sync)
         {
             Connections = Math.Max(0, Connections - 1);
-            if (RoleOfUnsafe(token) == PlayerRole.Spectator) _spectatorConnections = Math.Max(0, _spectatorConnections - 1);
             foreach (var slot in SlotsFor(RoleOfUnsafe(token))) slot.Connections = Math.Max(0, slot.Connections - 1);
             TouchPresence(now);
         }
@@ -107,14 +104,14 @@ public sealed class GameSession
 
     /// <summary>
     /// Entra na partida: com token válido volta ao próprio lugar; sem token ocupa a cadeira livre
-    /// (partida online); se não houver lugar, entra como espectador.
+    /// (partida online); se não houver lugar, não entra (<see cref="PlayerRole.None"/>).
     /// </summary>
     public (string? Token, PlayerRole Role) Join(string? token, string nickname, DateTimeOffset now)
     {
         lock (_sync)
         {
             var role = RoleOfUnsafe(token);
-            if (role != PlayerRole.Spectator) return (token, role);
+            if (role != PlayerRole.None) return (token, role);
 
             if (Mode == GameMode.Online && !_game.IsOver && IsWaitingForOpponent)
             {
@@ -125,7 +122,7 @@ public sealed class GameSession
                 return (slot.Token, _white == slot ? PlayerRole.White : PlayerRole.Black);
             }
 
-            return (null, PlayerRole.Spectator);
+            return (null, PlayerRole.None);
         }
     }
 
@@ -243,8 +240,7 @@ public sealed class GameSession
                 IsWaitingForOpponent,
                 _drawOfferedBy,
                 _clock?.ToDto(now),
-                Version,
-                _spectatorConnections);
+                Version);
         }
     }
 
@@ -286,7 +282,7 @@ public sealed class GameSession
     private ActionError CheckCanAct(string? token, bool requireTurn)
     {
         var role = RoleOfUnsafe(token);
-        if (role == PlayerRole.Spectator) return ActionError.NotAPlayer;
+        if (role == PlayerRole.None) return ActionError.NotAPlayer;
         if (_game.IsOver) return ActionError.GameOver;
         if (IsWaitingForOpponent) return ActionError.WaitingForOpponent;
         if (requireTurn && role != PlayerRole.Both && ColorOf(role) != _game.Current.SideToMove)
@@ -296,11 +292,11 @@ public sealed class GameSession
 
     private PlayerRole RoleOfUnsafe(string? token)
     {
-        if (string.IsNullOrEmpty(token)) return PlayerRole.Spectator;
-        if (Mode == GameMode.Local) return _white?.Token == token ? PlayerRole.Both : PlayerRole.Spectator;
+        if (string.IsNullOrEmpty(token)) return PlayerRole.None;
+        if (Mode == GameMode.Local) return _white?.Token == token ? PlayerRole.Both : PlayerRole.None;
         if (_white?.Token == token) return PlayerRole.White;
         if (_black?.Token == token) return PlayerRole.Black;
-        return PlayerRole.Spectator;
+        return PlayerRole.None;
     }
 
     /// <summary>Cor de quem age: na partida local é sempre a cor da vez.</summary>

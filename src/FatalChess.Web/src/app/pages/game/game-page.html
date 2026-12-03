@@ -70,15 +70,6 @@
         }
       </div>
 
-      @if (state.mode === 'online' && !client.isPlayer() && !client.canJoin()) {
-        <p class="spectating" data-test="spectating">Você está assistindo esta partida.</p>
-      }
-
-      @if (state.spectators > 0) {
-        <p class="spectators" data-test="spectators">
-          {{ state.spectators }} {{ state.spectators === 1 ? 'pessoa assistindo' : 'pessoas assistindo' }}
-        </p>
-      }
 
       @if (state.mode === 'online') {
         <div class="connection" data-test="connection" [attr.data-status]="client.connection()" aria-live="polite">

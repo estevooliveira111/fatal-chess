@@ -15,7 +15,7 @@ public sealed record TokenRequest(string Token);
 
 public sealed record MoveRequest(string Token, string Uci);
 
-public sealed record JoinResponse(string GameId, string? Token, PlayerRole Role, GameStateDto State);
+public sealed record JoinResponse(string GameId, string Token, PlayerRole Role, GameStateDto State);
 
 public sealed record ErrorResponse(ActionError Error, string Message);
 
@@ -35,8 +35,7 @@ public sealed record GameStateDto(
     bool WaitingForOpponent,
     Color? DrawOfferedBy,
     ClockDto? Clock,
-    int Version,
-    int Spectators);
+    int Version);
 
 /// <summary>Último lance, com as peças envolvidas (a Etapa 2 usa isso para escolher a animação).</summary>
 public sealed record LastMoveDto(string From, string To, string Uci, string San, PieceType Piece, PieceType? Captured);

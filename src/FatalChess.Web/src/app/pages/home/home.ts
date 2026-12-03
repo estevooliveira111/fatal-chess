@@ -61,7 +61,7 @@ export class Home {
     this.error.set(null);
     try {
       const created = await this.api.createGame(request);
-      this.seats.saveSeat(created.gameId, { token: created.token!, role: created.role });
+      this.seats.saveSeat(created.gameId, { token: created.token, role: created.role });
       await this.router.navigate(['/game', created.gameId]);
     } catch (e) {
       this.error.set(errorMessage(e));

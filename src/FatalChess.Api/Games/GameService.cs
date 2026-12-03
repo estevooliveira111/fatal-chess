@@ -33,8 +33,8 @@ public sealed class GameService(
         var before = session.RoleOf(request.Token);
         var (token, role) = session.Join(request.Token, CleanNickname(request.Nickname), Now);
         // Partida privada: quem não conseguiu um lugar não vê nada (igual a uma partida que não existe).
-        if (role == PlayerRole.Spectator) return null;
-        if (before == PlayerRole.Spectator) await notifier.GameUpdatedAsync(session);
+        if (role == PlayerRole.None || token is null) return null;
+        if (before == PlayerRole.None) await notifier.GameUpdatedAsync(session);
 
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }
@@ -49,7 +49,7 @@ public sealed class GameService(
     /// <summary>Acha a partida só se o token for de um jogador dela.</summary>
     public bool TryGetForPlayer(string id, string? token,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out GameSession? session) =>
-        store.TryGet(id, out session) && session.RoleOf(token) != PlayerRole.Spectator;
+        store.TryGet(id, out session) && session.RoleOf(token) != PlayerRole.None;
 
     public Task<(GameStateDto? State, ActionError Error)> MoveAsync(string id, string token, string uci) =>
         ActAsync(id, session => session.TryMove(token, uci, Now));

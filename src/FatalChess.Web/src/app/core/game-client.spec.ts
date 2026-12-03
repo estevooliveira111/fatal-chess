@@ -17,7 +17,7 @@ describe('GameClient', () => {
     api = {
       getGame: vi.fn().mockResolvedValue(fakeState()),
       joinGame: vi.fn().mockImplementation((_id: string, _nick: string | null, token: string | null) => {
-        const role = token ? (JSON.parse(sessionStorage.getItem('fatal-chess:game:g1') ?? '{}').role ?? 'spectator') : 'black';
+        const role = token ? (JSON.parse(sessionStorage.getItem('fatal-chess:game:g1') ?? '{}').role ?? 'white') : 'black';
         return Promise.resolve({ gameId: 'g1', token: token ?? 'novo', role, state: fakeState() });
       }),
       move: vi.fn().mockResolvedValue(fakeState({ sideToMove: 'black', sanMoves: ['e4'] })),
