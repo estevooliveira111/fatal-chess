@@ -30,8 +30,6 @@ export class GameClient {
   readonly role = signal<PlayerRole | null>(null);
   readonly error = signal<string | null>(null);
   readonly notFound = signal(false);
-  /** Chegou sem token (pelo link de convite): precisa entrar com um apelido para ver a partida. */
-  readonly needsJoin = signal(false);
   readonly busy = signal(false);
   /** performance.now() de quando o último estado chegou (para o relógio andar na tela). */
   readonly receivedAt = signal(0);
@@ -54,33 +52,23 @@ export class GameClient {
     return role === 'both' || role === state.sideToMove;
   });
 
-  /** Visitante pode tentar ocupar a cadeira livre (a partida só aparece depois de entrar). */
-  readonly canJoin = computed(() => this.needsJoin() && !this.notFound());
-
   async load(id: string): Promise<void> {
     this.gameId = id;
     this.notFound.set(false);
-    this.needsJoin.set(false);
     this.state.set(null);
     this.error.set(null);
     const seat = this.seats.getSeat(id);
     this.token = seat?.token ?? null;
     this.role.set(seat?.role ?? null);
 
-    // Partida privada: sem token não dá para ver nada; só tentar entrar com um apelido.
+    // Partida privada: sem o token desta partida, ela "não existe" (o adversário entra por /convite/:codigo).
     if (!this.token) {
-      this.needsJoin.set(true);
+      this.notFound.set(true);
       return;
     }
 
-    // Confere o token salvo no servidor (pode ter expirado).
-    try {
-      const joined = await this.api.joinGame(id, null, this.token);
-      this.applyJoin(joined.token, joined.role);
-      this.applyState(joined.state);
-    } catch (e) {
-      this.handleError(e);
-    }
+    // Confere o token salvo no servidor (a partida pode ter expirado).
+    await this.refresh();
     await this.connectHub();
   }
 
@@ -100,24 +88,6 @@ export class GameClient {
     if (current && current.id === state.id && state.version < current.version) return;
     this.state.set(state);
     this.receivedAt.set(performance.now());
-  }
-
-  async join(nickname: string): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      const joined = await this.api.joinGame(this.gameId, nickname, null);
-      this.applyJoin(joined.token, joined.role);
-      this.applyState(joined.state);
-      this.needsJoin.set(false);
-      await this.connectHub();
-    } catch (e) {
-      // 404: a partida não existe, expirou ou já tem dois jogadores (para quem está de fora, tanto faz).
-      this.handleError(e);
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   async refresh(): Promise<void> {

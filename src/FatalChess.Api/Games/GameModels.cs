@@ -40,6 +40,7 @@ public enum ActionError
     NoDrawOffer,
     InvalidRequest,
     ServerFull,
+    InvalidInvite,
 }
 
 public static class ActionErrorMessages
@@ -55,6 +56,7 @@ public static class ActionErrorMessages
         ActionError.NoDrawOffer => "Não há proposta de empate para responder.",
         ActionError.InvalidRequest => "Requisição inválida.",
         ActionError.ServerFull => "Servidor cheio no momento. Tente de novo em alguns minutos.",
+        ActionError.InvalidInvite => "Convite inválido ou já usado.",
         _ => "",
     };
 }

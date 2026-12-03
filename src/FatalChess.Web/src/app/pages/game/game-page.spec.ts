@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -30,13 +29,6 @@ describe('GamePage', () => {
     sessionStorage.clear();
     const api = {
       getGame: vi.fn().mockResolvedValue(state),
-      joinGame: vi.fn().mockImplementation((_id: string, nick: string | null, token: string | null) =>
-        Promise.resolve(
-          token
-            ? { gameId: 'g1', token, role, state }
-            : { gameId: 'g1', token: 'novo', role: 'black', state: { ...state, waitingForOpponent: false } },
-        ),
-      ),
       move: vi.fn().mockResolvedValue(fakeState({ sideToMove: 'black', sanMoves: ['e4'] })),
       resign: vi.fn().mockResolvedValue(fakeState({ status: 'resignation', result: 'blackWins' })),
       offerDraw: vi.fn(),
@@ -101,38 +93,30 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="resign"]')).toBeNull();
   });
 
-  it('criador de partida online vê o link de convite', async () => {
-    const { el } = await render('white', fakeState({ mode: 'online', waitingForOpponent: true }));
+  it('criador de partida online vê o link de convite secreto (sem o id da partida)', async () => {
+    const { el } = await render('white', fakeState({ mode: 'online', waitingForOpponent: true, inviteCode: 'segredo123' }));
     const invite = el.querySelector('[data-test="invite"] input') as HTMLInputElement;
-    expect(invite.value).toBe(`${location.origin}/game/g1`);
+    expect(invite.value).toBe(`${location.origin}/convite/segredo123`);
+    expect(invite.value).not.toContain('g1');
   });
 
-  it('visitante sem token não vê o tabuleiro, só o formulário de entrar', async () => {
+  it('depois que o adversário entra o convite some', async () => {
+    const { el } = await render('white', fakeState({ mode: 'online', waitingForOpponent: false, inviteCode: null }));
+    expect(el.querySelector('[data-test="invite"]')).toBeNull();
+  });
+
+  it('sem token da partida mostra "Partida não encontrada" e nada do jogo', async () => {
     const { el, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
-    expect(el.querySelector('[data-test="join"]')).not.toBeNull();
+    expect(el.textContent).toContain('Partida não encontrada');
     expect(el.querySelector('fc-board')).toBeNull();
     expect(el.querySelector('fc-board-3d')).toBeNull();
-    expect(el.querySelector('[data-test="status"]')).toBeNull();
+    expect(el.querySelector('[data-test="join"]')).toBeNull();
     expect(api.getGame).not.toHaveBeenCalled();
   });
 
   it('não existe mais aviso de espectador', async () => {
     const { el } = await render('white', fakeState({ mode: 'online' }));
     expect(el.textContent).not.toContain('assistindo');
-  });
-
-  it('visitante entra pelo link com apelido', async () => {
-    const { el, fixture, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
-    const form = el.querySelector('[data-test="join"]') as HTMLFormElement;
-    const input = form.querySelector('input') as HTMLInputElement;
-    input.value = 'Bruno';
-    input.dispatchEvent(new Event('input'));
-    form.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-
-    expect(api.joinGame).toHaveBeenCalledWith('g1', 'Bruno', null);
-    expect(el.querySelector('[data-test="join"]')).toBeNull();
-    expect(el.querySelector('.player.bottom')?.getAttribute('data-color')).toBe('black');
   });
 
   it('partida local com giro automático mostra o lado de quem joga', async () => {
@@ -153,16 +137,6 @@ describe('GamePage', () => {
   it('partida em andamento não mostra Baixar PGN', async () => {
     const { el } = await render('both');
     expect(el.querySelector('[data-test="download-pgn"]')).toBeNull();
-  });
-
-  it('visitante de partida cheia vê "Partida não encontrada"', async () => {
-    const { el, fixture, api } = await render(null, fakeState({ mode: 'online' }));
-    api.joinGame.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
-    (el.querySelector('[data-test="join"]') as HTMLFormElement).dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-
-    expect(el.textContent).toContain('Partida não encontrada');
-    expect(el.querySelector('[data-test="join"]')).toBeNull();
   });
 
   it('partida com relógio mostra os dois tempos', async () => {

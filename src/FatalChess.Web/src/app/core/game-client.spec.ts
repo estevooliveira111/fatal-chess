@@ -16,10 +16,6 @@ describe('GameClient', () => {
     sessionStorage.clear();
     api = {
       getGame: vi.fn().mockResolvedValue(fakeState()),
-      joinGame: vi.fn().mockImplementation((_id: string, _nick: string | null, token: string | null) => {
-        const role = token ? (JSON.parse(sessionStorage.getItem('fatal-chess:game:g1') ?? '{}').role ?? 'white') : 'black';
-        return Promise.resolve({ gameId: 'g1', token: token ?? 'novo', role, state: fakeState() });
-      }),
       move: vi.fn().mockResolvedValue(fakeState({ sideToMove: 'black', sanMoves: ['e4'] })),
       resign: vi.fn(),
       offerDraw: vi.fn(),
@@ -41,13 +37,12 @@ describe('GameClient', () => {
     seats = TestBed.inject(SessionStore);
   });
 
-  it('sem token salvo não vê a partida: só pode tentar entrar', async () => {
+  it('sem token salvo a partida "não existe" (o adversário entra pelo convite)', async () => {
     await client.load('g1');
+    expect(client.notFound()).toBe(true);
     expect(client.state()).toBeNull();
-    expect(client.canJoin()).toBe(true);
     expect(client.canMove()).toBe(false);
     expect(api['getGame']).not.toHaveBeenCalled();
-    expect(api['joinGame']).not.toHaveBeenCalled();
   });
 
   it('sem token não conecta no tempo real', async () => {
@@ -55,22 +50,11 @@ describe('GameClient', () => {
     expect(hub.connect).not.toHaveBeenCalled();
   });
 
-  it('visitante que não consegue entrar (partida cheia ou inexistente) vê "não encontrada"', async () => {
+  it('com token salvo busca o estado mandando o token', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
     await client.load('g1');
-    api['joinGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
-
-    await client.join('Carla');
-
-    expect(client.notFound()).toBe(true);
-    expect(client.canJoin()).toBe(false);
-    expect(seats.getSeat('g1')).toBeNull();
-  });
-
-  it('busca o estado mandando o token', async () => {
-    seats.saveSeat('g1', { token: 't', role: 'both' });
-    await client.load('g1');
-    await client.refresh();
     expect(api['getGame']).toHaveBeenCalledWith('g1', 't');
+    expect(client.role()).toBe('white');
   });
 
   it('com token local pode jogar as duas cores', async () => {
@@ -90,12 +74,7 @@ describe('GameClient', () => {
   });
 
   it('não pode jogar com a partida encerrada', async () => {
-    api['joinGame'].mockResolvedValue({
-      gameId: 'g1',
-      token: 't',
-      role: 'both',
-      state: fakeState({ status: 'checkmate', result: 'blackWins' }),
-    });
+    api['getGame'].mockResolvedValue(fakeState({ status: 'checkmate', result: 'blackWins' }));
     seats.saveSeat('g1', { token: 't', role: 'both' });
     await client.load('g1');
     expect(client.canMove()).toBe(false);
@@ -111,31 +90,13 @@ describe('GameClient', () => {
     await client.move('e2e5');
 
     expect(client.error()).toBe('Lance ilegal.');
-    expect(api['getGame']).toHaveBeenCalledTimes(1);
-  });
-
-  it('com token salvo confirma o lugar no servidor', async () => {
-    seats.saveSeat('g1', { token: 't', role: 'white' });
-    await client.load('g1');
-    expect(api['joinGame']).toHaveBeenCalledWith('g1', null, 't');
-    expect(client.role()).toBe('white');
-  });
-
-  it('visitante entra na cadeira livre e guarda o token', async () => {
-    api['getGame'].mockResolvedValue(fakeState({ mode: 'online', waitingForOpponent: true }));
-    await client.load('g1');
-    expect(client.canJoin()).toBe(true);
-
-    await client.join('Bruno');
-
-    expect(api['joinGame']).toHaveBeenCalledWith('g1', 'Bruno', null);
-    expect(client.role()).toBe('black');
-    expect(seats.getSeat('g1')).toEqual({ token: 'novo', role: 'black' });
+    // Uma vez ao carregar e outra depois do erro.
+    expect(api['getGame']).toHaveBeenCalledTimes(2);
   });
 
   it('partida inexistente marca notFound e esquece o token', async () => {
     seats.saveSeat('g1', { token: 't', role: 'both' });
-    api['joinGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    api['getGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
 
     await client.load('g1');
 
@@ -161,6 +122,7 @@ describe('GameClient', () => {
   });
 
   it('atualizações do hub com versão antiga são ignoradas', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
     await client.load('g1');
     client.applyState(fakeState({ version: 10, sanMoves: ['e4'] }));
     client.applyState(fakeState({ version: 9, sanMoves: [] }));
@@ -187,12 +149,6 @@ describe('GameClient', () => {
     await client.move('e2e4');
 
     expect(client.error()).toBe('Não é a sua vez.');
-  });
-
-  it('ao entrar pela cadeira livre conecta no tempo real com o token novo', async () => {
-    await client.load('g1');
-    await client.join('Bruno');
-    expect(hub.connect).toHaveBeenCalledWith('g1', 'novo', expect.any(Function), expect.any(Function));
   });
 
   it('baixa o PGN com o token', async () => {

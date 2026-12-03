@@ -24,9 +24,6 @@ public static class GameEndpoints
         games.MapGet("/{id}", (string id, HttpContext http, GameService service) =>
             service.GetState(id, BearerToken(http)) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
 
-        games.MapPost("/{id}/join", async (string id, JoinRequest request, GameService service) =>
-            await service.JoinAsync(id, request) is { } response ? Results.Ok(response) : Error(ActionError.GameNotFound));
-
         games.MapGet("/{id}/pgn", (string id, HttpContext http, GameService service) =>
             service.GetPgn(id, BearerToken(http)) is { } pgn
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")
@@ -46,6 +43,12 @@ public static class GameEndpoints
 
         games.MapPost("/{id}/draw/decline", async (string id, TokenRequest request, GameService service) =>
             ToResult(await service.DeclineDrawAsync(id, request.Token)));
+
+        // Convite secreto de uso único: o id da partida sozinho não deixa ninguém entrar.
+        app.MapPost("/api/invites/{code}/join", async (string code, JoinRequest request, GameService service) =>
+            await service.JoinByInviteAsync(code, request) is { } response
+                ? Results.Ok(response)
+                : Error(ActionError.InvalidInvite));
 
         return app;
     }
@@ -67,7 +70,7 @@ public static class GameEndpoints
     {
         var status = error switch
         {
-            ActionError.GameNotFound => StatusCodes.Status404NotFound,
+            ActionError.GameNotFound or ActionError.InvalidInvite => StatusCodes.Status404NotFound,
             ActionError.NotAPlayer => StatusCodes.Status403Forbidden,
             ActionError.IllegalMove or ActionError.InvalidRequest => StatusCodes.Status400BadRequest,
             ActionError.ServerFull => StatusCodes.Status503ServiceUnavailable,

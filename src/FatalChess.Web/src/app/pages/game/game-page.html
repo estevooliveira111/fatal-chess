@@ -130,18 +130,6 @@
       <a routerLink="/" class="back">← Início</a>
     </aside>
   </section>
-} @else if (client.canJoin()) {
-  <section class="join-page">
-    <form class="join" data-test="join" (ngSubmit)="join()">
-      <h2>Entrar na partida</h2>
-      <p>Você recebeu um convite. Escolha um apelido para jogar.</p>
-      <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="joinNickname" />
-      <button type="submit" class="primary" [disabled]="client.busy()">Entrar na partida</button>
-      @if (client.error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
-      }
-    </form>
-  </section>
 } @else {
   <p class="loading">Carregando partida…</p>
 }

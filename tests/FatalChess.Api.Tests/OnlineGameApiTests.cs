@@ -16,8 +16,7 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     private async Task<(JoinResponse Brancas, JoinResponse Pretas)> CriarEEntrar()
     {
         var brancas = await _client.CreateGame(new CreateGameRequest(GameMode.Online, "Ana", ColorChoice.White));
-        var pretas = await (await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Bruno")))
-            .Read<JoinResponse>();
+        var pretas = await _client.EntrarPorConvite(brancas, "Bruno");
         return (brancas, pretas);
     }
 
@@ -56,28 +55,59 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     }
 
     [Fact]
-    public async Task TerceiroVisitante_PartidaCheia_NaoEntraENaoVe()
+    public async Task Convite_ValeUmaVezSo()
     {
-        var (brancas, _) = await CriarEEntrar();
+        var brancas = await _client.CreateGame(new CreateGameRequest(GameMode.Online, "Ana", ColorChoice.White));
+        var codigo = brancas.State.InviteCode!;
+        await _client.EntrarPorConvite(brancas, "Bruno");
 
-        var terceiro = await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Carla"));
+        var denovo = await _client.PostJson($"/api/invites/{codigo}/join", new JoinRequest("Carla"));
 
-        Assert.Equal(HttpStatusCode.NotFound, terceiro.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, denovo.StatusCode);
+        var erro = await denovo.Read<ErrorResponse>();
+        Assert.Equal(ActionError.InvalidInvite, erro.Error);
+        Assert.Equal("Convite inválido ou já usado.", erro.Message);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("token-errado")]
-    public async Task SemTokenDeJogador_EstadoEPgnRespondem404(string? token)
+    [Fact]
+    public async Task Convite_SecretoEDiferenteDoIdEDoToken()
     {
-        var (brancas, _) = await CriarEEntrar();
+        var criada = await _client.CreateGame(new CreateGameRequest(GameMode.Online, "Ana"));
+        var codigo = criada.State.InviteCode;
 
-        var estado = await _client.GetAs($"/api/games/{brancas.GameId}", token);
-        var pgn = await _client.GetAs($"/api/games/{brancas.GameId}/pgn", token);
+        Assert.NotNull(codigo);
+        Assert.True(codigo.Length >= 22, "convite com pelo menos 128 bits");
+        Assert.NotEqual(criada.GameId, codigo);
+        Assert.NotEqual(criada.Token, codigo);
+    }
 
-        Assert.Equal(HttpStatusCode.NotFound, estado.StatusCode);
-        Assert.Equal(ActionError.GameNotFound, (await estado.Read<ErrorResponse>()).Error);
-        Assert.Equal(HttpStatusCode.NotFound, pgn.StatusCode);
+    [Fact]
+    public async Task DepoisQueOAdversarioEntra_ConviteSomeDoEstado()
+    {
+        var (brancas, pretas) = await CriarEEntrar();
+
+        Assert.Null(pretas.State.InviteCode);
+        var estado = await (await _client.GetAs($"/api/games/{brancas.GameId}", brancas.Token)).Read<GameStateDto>();
+        Assert.Null(estado.InviteCode);
+    }
+
+    [Fact]
+    public async Task PartidaLocal_NaoTemConvite()
+    {
+        var local = await _client.CreateGame(new CreateGameRequest(GameMode.Local));
+        Assert.Null(local.State.InviteCode);
+    }
+
+    [Fact]
+    public async Task IdDaPartidaSozinho_NaoDeixaEntrar()
+    {
+        var brancas = await _client.CreateGame(new CreateGameRequest(GameMode.Online, "Ana"));
+
+        var pelaRotaAntiga = await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Carla"));
+        var idComoConvite = await _client.PostJson($"/api/invites/{brancas.GameId}/join", new JoinRequest("Carla"));
+
+        Assert.NotEqual(HttpStatusCode.OK, pelaRotaAntiga.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, idComoConvite.StatusCode);
     }
 
     [Fact]
@@ -125,21 +155,9 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     }
 
     [Fact]
-    public async Task EntrarComToken_VoltaParaOMesmoLugar()
+    public async Task ConviteInexistente_404()
     {
-        var (brancas, _) = await CriarEEntrar();
-
-        var denovo = await (await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest(null, brancas.Token)))
-            .Read<JoinResponse>();
-
-        Assert.Equal(PlayerRole.White, denovo.Role);
-        Assert.Equal(brancas.Token, denovo.Token);
-    }
-
-    [Fact]
-    public async Task EntrarEmPartidaInexistente_404()
-    {
-        var response = await _client.PostJson("/api/games/naoexiste/join", new JoinRequest("X"));
+        var response = await _client.PostJson("/api/invites/naoexiste/join", new JoinRequest("X"));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

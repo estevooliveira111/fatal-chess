@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Board } from '../../board/board';
 import { WEBGL_AVAILABLE } from '../../board3d/board-scene';
@@ -14,7 +13,7 @@ import { PrefsStore } from '../../core/prefs-store';
 
 @Component({
   selector: 'fc-game-page',
-  imports: [Board, Board3d, MoveList, RouterLink, FormsModule, ClockView],
+  imports: [Board, Board3d, MoveList, RouterLink, ClockView],
   providers: [GameClient, GameHub],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',
@@ -65,14 +64,16 @@ export class GamePage {
 
   protected readonly colorName = colorName;
   protected readonly copied = signal(false);
-  protected joinNickname = this.prefsStore.nickname();
+  /** Convite secreto de uso único: o id da partida não aparece no link. */
+  protected readonly inviteLink = computed(() => {
+    const code = this.client.state()?.inviteCode;
+    return code ? `${location.origin}/convite/${code}` : '';
+  });
 
-  protected readonly inviteLink = computed(() => `${location.origin}/game/${this.id()}`);
-
-  /** Mostrar o convite: partida online esperando o adversário e eu sou o jogador que criou. */
+  /** Mostrar o convite: partida online esperando o adversário (só o criador recebe o código). */
   protected readonly showInvite = computed(() => {
     const state = this.client.state();
-    return !!state && state.mode === 'online' && state.waitingForOpponent && this.client.isPlayer();
+    return !!state && state.mode === 'online' && state.waitingForOpponent && !!state.inviteCode;
   });
 
   constructor() {
@@ -80,11 +81,6 @@ export class GamePage {
       const id = this.id();
       untracked(() => void this.client.load(id));
     });
-  }
-
-  protected join(): void {
-    this.prefsStore.setNickname(this.joinNickname);
-    void this.client.join(this.joinNickname);
   }
 
   protected async copyInvite(): Promise<void> {

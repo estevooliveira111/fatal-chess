@@ -45,7 +45,7 @@
 .back { opacity: 0.8; }
 .loading, .not-found { text-align: center; padding: 2rem; }
 
-.invite, .join {
+.invite {
   display: grid;
   gap: 0.5rem;
   p { margin: 0; }
@@ -200,20 +200,5 @@ a.button {
       max-height: 45dvh;
       border-radius: 16px 16px 0 0;
     }
-  }
-}
-
-.join-page {
-  display: grid;
-  place-items: center;
-  padding: 2rem 1rem;
-
-  .join {
-    width: min(24rem, 100%);
-    padding: 1.25rem;
-    border-radius: 10px;
-    background: rgb(255 255 255 / 6%);
-
-    h2 { margin: 0; }
   }
 }

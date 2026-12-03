@@ -9,7 +9,8 @@ public sealed record CreateGameRequest(
     int? Minutes = null,
     int? IncrementSeconds = null);
 
-public sealed record JoinRequest(string? Nickname = null, string? Token = null);
+/// <summary>Entrar pelo convite secreto: só o apelido (o código vai na URL da API).</summary>
+public sealed record JoinRequest(string? Nickname = null);
 
 public sealed record TokenRequest(string Token);
 
@@ -35,7 +36,9 @@ public sealed record GameStateDto(
     bool WaitingForOpponent,
     Color? DrawOfferedBy,
     ClockDto? Clock,
-    int Version);
+    int Version,
+    /// <summary>Código secreto do convite enquanto espera o adversário (só jogadores recebem o estado).</summary>
+    string? InviteCode = null);
 
 /// <summary>Último lance, com as peças envolvidas (a Etapa 2 usa isso para escolher a animação).</summary>
 public sealed record LastMoveDto(string From, string To, string Uci, string San, PieceType Piece, PieceType? Captured);

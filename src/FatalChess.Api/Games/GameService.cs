@@ -26,17 +26,15 @@ public sealed class GameService(
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }
 
-    public async Task<JoinResponse?> JoinAsync(string id, JoinRequest request)
+    /// <summary>Adversário entra pelo convite secreto. O código vale uma vez só.</summary>
+    public async Task<JoinResponse?> JoinByInviteAsync(string code, JoinRequest request)
     {
-        if (!store.TryGet(id, out var session)) return null;
+        if (string.IsNullOrEmpty(code)) return null;
+        var session = store.All.FirstOrDefault(s => s.HasInvite(code));
+        if (session?.JoinByInvite(code, CleanNickname(request.Nickname), Now) is not { } seat) return null;
 
-        var before = session.RoleOf(request.Token);
-        var (token, role) = session.Join(request.Token, CleanNickname(request.Nickname), Now);
-        // Partida privada: quem não conseguiu um lugar não vê nada (igual a uma partida que não existe).
-        if (role == PlayerRole.None || token is null) return null;
-        if (before == PlayerRole.None) await notifier.GameUpdatedAsync(session);
-
-        return new JoinResponse(session.Id, token, role, session.ToState(Now));
+        await notifier.GameUpdatedAsync(session);
+        return new JoinResponse(session.Id, seat.Token, seat.Role, session.ToState(Now));
     }
 
     /// <summary>Estado da partida, só para quem joga nela. Para os outros, a partida "não existe".</summary>

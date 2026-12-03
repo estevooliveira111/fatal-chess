@@ -62,8 +62,7 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     private async Task<(JoinResponse Brancas, JoinResponse Pretas)> PartidaOnline()
     {
         var brancas = await _http.CreateGame(new CreateGameRequest(GameMode.Online, "Ana", ColorChoice.White));
-        var pretas = await (await _http.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Bruno")))
-            .Read<JoinResponse>();
+        var pretas = await _http.EntrarPorConvite(brancas, "Bruno");
         return (brancas, pretas);
     }
 

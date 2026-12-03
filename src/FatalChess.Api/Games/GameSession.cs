@@ -11,6 +11,8 @@ public sealed class GameSession
     private PlayerSlot? _black;
     private Color? _drawOfferedBy;
     private ChessClock? _clock;
+    /// <summary>Convite secreto de uso único (partida online esperando adversário). Some ao ser usado.</summary>
+    private string? _inviteCode;
 
     public GameSession(string id, GameMode mode, DateTimeOffset now)
     {
@@ -98,31 +100,34 @@ public sealed class GameSession
             var slot = new PlayerSlot(token, nickname);
             if (color == Color.White) _white = slot;
             else _black = slot;
+            _inviteCode = Ids.NewToken();
             return (token, color == Color.White ? PlayerRole.White : PlayerRole.Black);
         }
     }
 
+    /// <summary>Este é o código de convite (ainda não usado) desta partida?</summary>
+    public bool HasInvite(string code)
+    {
+        lock (_sync) return _inviteCode is not null && _inviteCode == code;
+    }
+
     /// <summary>
-    /// Entra na partida: com token válido volta ao próprio lugar; sem token ocupa a cadeira livre
-    /// (partida online); se não houver lugar, não entra (<see cref="PlayerRole.None"/>).
+    /// Entra pelo convite: ocupa a cadeira livre e apaga o código (vale uma vez só).
+    /// Convite errado, já usado ou de partida terminada → null.
     /// </summary>
-    public (string? Token, PlayerRole Role) Join(string? token, string nickname, DateTimeOffset now)
+    public (string Token, PlayerRole Role)? JoinByInvite(string code, string nickname, DateTimeOffset now)
     {
         lock (_sync)
         {
-            var role = RoleOfUnsafe(token);
-            if (role != PlayerRole.None) return (token, role);
+            if (_inviteCode is null || _inviteCode != code) return null;
+            if (Mode != GameMode.Online || _game.IsOver || !IsWaitingForOpponent) return null;
 
-            if (Mode == GameMode.Online && !_game.IsOver && IsWaitingForOpponent)
-            {
-                var slot = new PlayerSlot(Ids.NewToken(), nickname);
-                if (_white is null) _white = slot;
-                else _black = slot;
-                Touch(now);
-                return (slot.Token, _white == slot ? PlayerRole.White : PlayerRole.Black);
-            }
-
-            return (null, PlayerRole.None);
+            _inviteCode = null;
+            var slot = new PlayerSlot(Ids.NewToken(), nickname);
+            if (_white is null) _white = slot;
+            else _black = slot;
+            Touch(now);
+            return (slot.Token, _white == slot ? PlayerRole.White : PlayerRole.Black);
         }
     }
 
@@ -240,7 +245,8 @@ public sealed class GameSession
                 IsWaitingForOpponent,
                 _drawOfferedBy,
                 _clock?.ToDto(now),
-                Version);
+                Version,
+                _inviteCode);
         }
     }
 

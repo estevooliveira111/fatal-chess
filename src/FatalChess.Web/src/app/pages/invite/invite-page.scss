@@ -1,0 +1,18 @@
+.invite-page {
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+}
+
+.join {
+  display: grid;
+  gap: 0.6rem;
+  width: min(24rem, 100%);
+  padding: 1.25rem;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+
+  h2, p { margin: 0; }
+}
+
+.error { color: #ff8a7a; margin: 0; }

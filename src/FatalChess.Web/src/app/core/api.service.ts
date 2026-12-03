@@ -26,8 +26,11 @@ export class ApiService {
     );
   }
 
-  joinGame(id: string, nickname: string | null, token: string | null): Promise<JoinResponse> {
-    return firstValueFrom(this.http.post<JoinResponse>(`/api/games/${encodeURIComponent(id)}/join`, { nickname, token }));
+  /** Adversário entra pelo convite secreto (vale uma vez só). */
+  joinInvite(code: string, nickname: string | null): Promise<JoinResponse> {
+    return firstValueFrom(
+      this.http.post<JoinResponse>(`/api/invites/${encodeURIComponent(code)}/join`, { nickname }),
+    );
   }
 
   move(id: string, token: string, uci: string): Promise<GameState> {

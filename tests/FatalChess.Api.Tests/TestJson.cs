@@ -28,6 +28,14 @@ internal static class TestJson
         return client.SendAsync(request, Ct);
     }
 
+    /// <summary>Adversário entra pelo convite secreto da partida.</summary>
+    public static async Task<JoinResponse> EntrarPorConvite(this HttpClient client, JoinResponse criada, string apelido)
+    {
+        var response = await client.PostJson($"/api/invites/{criada.State.InviteCode}/join", new JoinRequest(apelido));
+        response.EnsureSuccessStatusCode();
+        return await response.Read<JoinResponse>();
+    }
+
     public static async Task<JoinResponse> CreateGame(this HttpClient client, CreateGameRequest request)
     {
         var response = await client.PostJson("/api/games", request);

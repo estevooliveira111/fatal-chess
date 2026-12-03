@@ -1,0 +1,12 @@
+<section class="invite-page">
+  <form class="join" data-test="join" (ngSubmit)="join()">
+    <h2>Entrar na partida</h2>
+    <p>Você recebeu um convite. Escolha um apelido para jogar.</p>
+    <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="nickname" />
+    <button type="submit" class="primary" [disabled]="busy()">Entrar na partida</button>
+    @if (error(); as message) {
+      <p class="error" role="alert" data-test="invite-error">{{ message }}</p>
+      <a routerLink="/">Criar uma partida nova</a>
+    }
+  </form>
+</section>

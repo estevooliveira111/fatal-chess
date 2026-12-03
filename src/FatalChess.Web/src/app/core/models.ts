@@ -71,6 +71,8 @@ export interface GameState {
   clock: Clock | null;
   /** Aumenta a cada mudança no servidor; estados com versão menor são descartados. */
   version: number;
+  /** Código secreto do convite enquanto espera o adversário (null depois que ele entra). */
+  inviteCode?: string | null;
 }
 
 export interface CreateGameRequest {
