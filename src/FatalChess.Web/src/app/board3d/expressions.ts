@@ -3,7 +3,7 @@
  */
 export type Expression = 'neutral' | 'proud' | 'fierce' | 'happy' | 'scared' | 'panic' | 'sad';
 
-export type MouthShape = 'smile' | 'grin' | 'open' | 'frown' | 'flat';
+export type MouthShape = 'smile' | 'grin' | 'evil' | 'open' | 'frown' | 'flat';
 
 export interface FacePose {
   /** Tamanho do olho (1 = normal; >1 arregalado; <1 apertado). */
@@ -24,16 +24,25 @@ export interface FacePose {
   shake: number;
   /** Inclinação do corpo para frente (+) ou para trás (−). */
   lean: number;
+  /** Pálpebra: 0 = olho aberto, 0,5 = meio fechado (olhar de vilão). */
+  lid: number;
+  /** Inclinação da pálpebra: positiva = desce no meio (olhar bravo). */
+  lidTilt: number;
+  /** Arma: 0 = descansando, 1 = apontada para o inimigo. */
+  weaponRaise: number;
+  /** Golpes no ar (amplitude, em radianos). */
+  weaponSwing: number;
 }
 
+// Todos começam com cara de vilão: sobrancelha em V, olho apertado e sorriso maligno.
 export const POSES: Record<Expression, FacePose> = {
-  neutral: { eyeScale: 1, pupilScale: 1, browLift: 0, browTilt: 0, mouth: 'smile', mouthScale: 1, hop: 0, hopMs: 400, shake: 0, lean: 0 },
-  proud: { eyeScale: 1.05, pupilScale: 1.1, browLift: 0.014, browTilt: 0, mouth: 'grin', mouthScale: 1.25, hop: 0.05, hopMs: 180, shake: 0, lean: -0.06 },
-  fierce: { eyeScale: 0.8, pupilScale: 1.15, browLift: -0.008, browTilt: -0.55, mouth: 'grin', mouthScale: 1.2, hop: 0.03, hopMs: 140, shake: 0, lean: 0.12 },
-  happy: { eyeScale: 0.7, pupilScale: 1.2, browLift: 0.018, browTilt: 0.1, mouth: 'grin', mouthScale: 1.5, hop: 0.16, hopMs: 130, shake: 0, lean: 0 },
-  scared: { eyeScale: 1.4, pupilScale: 0.5, browLift: 0.02, browTilt: 0.5, mouth: 'open', mouthScale: 1.1, hop: 0, hopMs: 400, shake: 0.035, lean: -0.12 },
-  panic: { eyeScale: 1.55, pupilScale: 0.4, browLift: 0.026, browTilt: 0.65, mouth: 'open', mouthScale: 1.5, hop: 0.04, hopMs: 90, shake: 0.07, lean: -0.15 },
-  sad: { eyeScale: 0.85, pupilScale: 0.9, browLift: 0.006, browTilt: 0.55, mouth: 'frown', mouthScale: 1.1, hop: 0, hopMs: 400, shake: 0, lean: 0.1 },
+  neutral: { eyeScale: 0.95, pupilScale: 0.85, browLift: -0.004, browTilt: -0.5, mouth: 'evil', mouthScale: 1, hop: 0, hopMs: 400, shake: 0, lean: 0.05, lid: 0.42, lidTilt: 0.45, weaponRaise: 0.15, weaponSwing: 0.04 },
+  proud: { eyeScale: 1, pupilScale: 0.9, browLift: 0.004, browTilt: -0.55, mouth: 'evil', mouthScale: 1.35, hop: 0.05, hopMs: 180, shake: 0, lean: -0.06, lid: 0.3, lidTilt: 0.5, weaponRaise: 0.75, weaponSwing: 0.12 },
+  fierce: { eyeScale: 0.9, pupilScale: 0.75, browLift: -0.01, browTilt: -0.75, mouth: 'evil', mouthScale: 1.5, hop: 0.03, hopMs: 140, shake: 0.008, lean: 0.14, lid: 0.5, lidTilt: 0.6, weaponRaise: 1, weaponSwing: 0.35 },
+  happy: { eyeScale: 0.85, pupilScale: 0.9, browLift: 0.006, browTilt: -0.35, mouth: 'grin', mouthScale: 1.6, hop: 0.16, hopMs: 130, shake: 0, lean: -0.05, lid: 0.35, lidTilt: 0.2, weaponRaise: 1.4, weaponSwing: 0.25 },
+  scared: { eyeScale: 1.4, pupilScale: 0.45, browLift: 0.02, browTilt: 0.5, mouth: 'open', mouthScale: 1.1, hop: 0, hopMs: 400, shake: 0.035, lean: -0.12, lid: 0, lidTilt: 0, weaponRaise: 0.6, weaponSwing: 0.06 },
+  panic: { eyeScale: 1.55, pupilScale: 0.4, browLift: 0.026, browTilt: 0.65, mouth: 'open', mouthScale: 1.5, hop: 0.04, hopMs: 90, shake: 0.07, lean: -0.15, lid: 0, lidTilt: 0, weaponRaise: 0.9, weaponSwing: 0.3 },
+  sad: { eyeScale: 0.85, pupilScale: 0.9, browLift: 0.006, browTilt: 0.55, mouth: 'frown', mouthScale: 1.1, hop: 0, hopMs: 400, shake: 0, lean: 0.1, lid: 0.3, lidTilt: -0.3, weaponRaise: -0.2, weaponSwing: 0 },
 };
 
 export interface ExpressionContext {
@@ -57,7 +66,7 @@ export function expressionFor(square: string, context: ExpressionContext): Expre
 
 /** Mistura duas poses (t = 0 → a, t = 1 → b). A boca troca na metade do caminho. */
 export function blendPose(a: FacePose, b: FacePose, t: number): FacePose {
-  const mix = (x: number, y: number) => x + (y - x) * t;
+  const mix = (x: number, y: number) => (t >= 1 ? y : t <= 0 ? x : x + (y - x) * t);
   return {
     eyeScale: mix(a.eyeScale, b.eyeScale),
     pupilScale: mix(a.pupilScale, b.pupilScale),
@@ -69,6 +78,10 @@ export function blendPose(a: FacePose, b: FacePose, t: number): FacePose {
     hopMs: mix(a.hopMs, b.hopMs),
     shake: mix(a.shake, b.shake),
     lean: mix(a.lean, b.lean),
+    lid: mix(a.lid, b.lid),
+    lidTilt: mix(a.lidTilt, b.lidTilt),
+    weaponRaise: mix(a.weaponRaise, b.weaponRaise),
+    weaponSwing: mix(a.weaponSwing, b.weaponSwing),
   };
 }
 

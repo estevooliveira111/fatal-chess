@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { squareName } from '../core/chess';
 import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
-import { character, CharacterPart, FaceRig, PartMaterial } from './characters';
+import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './characters';
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
@@ -55,7 +55,11 @@ interface PieceKit {
   eye: THREE.BufferGeometry[];
   pupil: THREE.BufferGeometry[];
   brow: THREE.BufferGeometry[];
+  /** Pálpebra de cada olho (null no cavalo, que tem os olhos de lado). */
+  lid: (THREE.BufferGeometry | null)[];
   mouth: Record<MouthShape, PiecePart[]> | null;
+  weapon: WeaponRig;
+  weaponParts: PiecePart[];
 }
 
 /** Partes móveis do rosto de uma peça e o estado da animação dela. */
@@ -65,7 +69,10 @@ interface PieceRig {
   eyes: THREE.Mesh[];
   pupils: THREE.Mesh[];
   brows: THREE.Mesh[];
+  lids: (THREE.Mesh | null)[];
   mouths: Partial<Record<MouthShape, THREE.Object3D>>;
+  weapon: THREE.Group;
+  swingAxis: 'x' | 'z';
   pose: FacePose;
   expression: Expression;
   seed: number;
@@ -141,10 +148,14 @@ export class ThreeBoardScene implements BoardScene {
 
     // Buxo claro e ébano, os dois com verniz (clearcoat). Detalhes: ouro (brancas) e rubi (pretas).
     const eye = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, clearcoat: 1 });
-    const pupil = new THREE.MeshPhysicalMaterial({ color: 0x0b0b10, roughness: 0.1, clearcoat: 1 });
     const mouth = new THREE.MeshStandardMaterial({ color: 0x8e2234, roughness: 0.4 });
     const cheek = new THREE.MeshStandardMaterial({ color: 0xf08a9a, roughness: 0.6, transparent: true, opacity: 0.8 });
     const inside = new THREE.MeshStandardMaterial({ color: 0x3a0d14, roughness: 0.8, side: THREE.DoubleSide });
+    const steel = new THREE.MeshPhysicalMaterial({ color: 0xcfd3da, metalness: 1, roughness: 0.22, clearcoat: 0.4 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.65 });
+    // Pupilas que brilham: âmbar nas brancas, vermelho-sangue nas pretas.
+    const glowingPupil = (color: number) =>
+      new THREE.MeshStandardMaterial({ color: 0x120404, emissive: color, emissiveIntensity: 1.6, roughness: 0.2 });
     this.materials = {
       white: {
         body: new THREE.MeshPhysicalMaterial({
@@ -158,10 +169,13 @@ export class ThreeBoardScene implements BoardScene {
         accent: new THREE.MeshPhysicalMaterial({ color: 0xd9a93f, metalness: 1, roughness: 0.28, clearcoat: 0.5 }),
         hair: new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.7 }),
         eye,
-        pupil,
+        pupil: glowingPupil(0xff7a00),
         mouth,
         cheek,
         inside,
+        steel,
+        wood,
+        glow: new THREE.MeshStandardMaterial({ color: 0x9ff3ff, emissive: 0x38d9ff, emissiveIntensity: 2.2 }),
       },
       black: {
         body: new THREE.MeshPhysicalMaterial({
@@ -173,10 +187,13 @@ export class ThreeBoardScene implements BoardScene {
         accent: new THREE.MeshPhysicalMaterial({ color: 0xb3263a, metalness: 0.6, roughness: 0.25, clearcoat: 1 }),
         hair: new THREE.MeshStandardMaterial({ color: 0xc9c9d2, roughness: 0.6 }),
         eye,
-        pupil,
+        pupil: glowingPupil(0xff1a1a),
         mouth: new THREE.MeshStandardMaterial({ color: 0xd8475a, roughness: 0.4 }),
         cheek,
         inside,
+        steel,
+        wood,
+        glow: new THREE.MeshStandardMaterial({ color: 0xd9a0ff, emissive: 0xa020ff, emissiveIntensity: 2.2 }),
       },
     };
 
@@ -552,13 +569,31 @@ export class ThreeBoardScene implements BoardScene {
       body.add(m);
       return m;
     });
+    // Pálpebras da cor do corpo: deixam o olhar apertado e malvado.
+    const lids = kit.face.eyes.map((eye, i) => {
+      const geometry = kit.lid[i];
+      if (!geometry) return null;
+      const m = mesh(geometry, 'body');
+      m.castShadow = false;
+      m.position.set(...eye.position);
+      m.rotation.order = 'ZYX';
+      body.add(m);
+      return m;
+    });
+
+    // Arma na mão, girando em volta do punho.
+    const weapon = new THREE.Group();
+    weapon.position.set(...kit.weapon.hand);
+    for (const part of kit.weaponParts) weapon.add(mesh(part.geometry, part.material));
+    body.add(weapon);
+
     const mouths: Partial<Record<MouthShape, THREE.Object3D>> = {};
     if (kit.mouth && kit.face.mouth) {
       for (const [shape, parts] of Object.entries(kit.mouth) as [MouthShape, PiecePart[]][]) {
         const holder = new THREE.Group();
         holder.position.set(...kit.face.mouth.position);
         for (const part of parts) holder.add(mesh(part.geometry, part.material));
-        holder.visible = shape === 'smile';
+        holder.visible = shape === 'evil';
         body.add(holder);
         mouths[shape] = holder;
       }
@@ -570,7 +605,10 @@ export class ThreeBoardScene implements BoardScene {
       eyes,
       pupils,
       brows,
+      lids,
       mouths,
+      weapon,
+      swingAxis: kit.weapon.swingAxis,
       pose: { ...POSES.neutral },
       expression: 'neutral',
       seed: Math.random() * 1000,
@@ -603,7 +641,7 @@ export class ThreeBoardScene implements BoardScene {
     }
     if (type === 'knight') parts.push({ geometry: knightHead(), material: 'body' });
 
-    const { accessories, face } = character(type);
+    const { accessories, face, weapon } = character(type);
     for (const part of accessories) parts.push({ geometry: partGeometry(part), material: part.material });
 
     const kit: PieceKit = {
@@ -611,8 +649,15 @@ export class ThreeBoardScene implements BoardScene {
       face,
       eye: face.eyes.map((eye) => new THREE.SphereGeometry(eye.size, 24, 16).scale(1, 1.1, 0.75)),
       pupil: face.eyes.map((eye) => new THREE.SphereGeometry(eye.size * 0.55, 16, 12)),
-      brow: face.brows.map((brow) => new THREE.BoxGeometry(brow.width, 0.017, 0.022)),
+      brow: face.brows.map((brow) => new THREE.BoxGeometry(brow.width, 0.026, 0.026)),
+      lid: face.eyes.map((eye) =>
+        eye.normal[2] === 1
+          ? new THREE.SphereGeometry(eye.size * 1.12, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.1, 0.82)
+          : null,
+      ),
       mouth: face.mouth ? mouthGeometries(face.mouth.width) : null,
+      weapon,
+      weaponParts: weapon.parts.map((part) => ({ geometry: partGeometry(part), material: part.material })),
     };
     this.kits.set(type, kit);
     return kit;
@@ -636,6 +681,24 @@ export class ThreeBoardScene implements BoardScene {
       const pupil = pose.pupilScale * Math.sqrt(pose.eyeScale);
       rig.pupils[i].scale.set(pupil, pupil * blink, pupil);
     });
+
+    face.eyes.forEach((eye, i) => {
+      const lid = rig.lids[i];
+      if (!lid) return;
+      const side = Math.sign(eye.position[0]) || 1;
+      // Fecha girando para frente; no piscar, cobre o olho todo.
+      const amount = closed ? 1 : Math.min(0.62, Math.max(0, pose.lid));
+      lid.rotation.x = -(1 - 2 * amount) * (Math.PI / 2);
+      lid.rotation.z = side * pose.lidTilt;
+      lid.scale.setScalar(pose.eyeScale);
+    });
+
+    const swing = Math.sin(time / 260 + rig.seed) * pose.weaponSwing;
+    if (rig.swingAxis === 'x') {
+      rig.weapon.rotation.set(pose.weaponRaise * 1.05 + swing, 0, -0.18);
+    } else {
+      rig.weapon.rotation.set(0, 0, -pose.weaponRaise * 0.35 + swing);
+    }
 
     face.brows.forEach((brow, i) => {
       const m = rig.brows[i];
@@ -912,6 +975,18 @@ function mouthGeometries(width: number): Record<MouthShape, PiecePart[]> {
 
   const flat = new THREE.BoxGeometry(width * 1.6, tube * 1.2, 0.012);
 
+  // Sorriso de vilão: boca larga e fina com dentes pontudos e dois caninos.
+  const evil = new THREE.CircleGeometry(width * 1.35, 28, Math.PI, Math.PI);
+  evil.scale(1, 0.55, 1);
+  evil.translate(0, width * 0.3, 0.008);
+  const fangs: THREE.BufferGeometry[] = [];
+  for (const [x, length] of [[-0.9, 0.55], [-0.45, 0.3], [0, 0.3], [0.45, 0.3], [0.9, 0.55]]) {
+    const tooth = new THREE.ConeGeometry(width * 0.14, width * length, 4);
+    tooth.rotateZ(Math.PI);
+    tooth.translate(x * width, width * (0.3 - length / 2), 0.014);
+    fangs.push(tooth);
+  }
+
   return {
     smile: [{ geometry: smile, material: 'mouth' }],
     grin: [
@@ -923,13 +998,15 @@ function mouthGeometries(width: number): Record<MouthShape, PiecePart[]> {
       { geometry: lips, material: 'mouth' },
     ],
     frown: [{ geometry: frown, material: 'mouth' }],
+    evil: [{ geometry: evil, material: 'inside' }, ...fangs.map((geometry) => ({ geometry, material: 'eye' as const }))],
     flat: [{ geometry: flat, material: 'mouth' }],
   };
 }
 
 function kitGeometries(kit: PieceKit): THREE.BufferGeometry[] {
   const mouths = kit.mouth ? Object.values(kit.mouth).flat().map((p) => p.geometry) : [];
-  return [...kit.parts.map((p) => p.geometry), ...kit.eye, ...kit.pupil, ...kit.brow, ...mouths];
+  const lids = kit.lid.filter((g): g is THREE.BufferGeometry => g !== null);
+  return [...kit.parts.map((p) => p.geometry), ...kit.eye, ...kit.pupil, ...kit.brow, ...lids, ...mouths, ...kit.weaponParts.map((p) => p.geometry)];
 }
 
 function partGeometry(part: CharacterPart): THREE.BufferGeometry {
@@ -945,6 +1022,12 @@ function partGeometry(part: CharacterPart): THREE.BufferGeometry {
       break;
     case 'torus':
       geometry = new THREE.TorusGeometry(shape.radius, shape.tube, 10, 32, shape.arc ?? Math.PI * 2);
+      break;
+    case 'cylinder':
+      geometry = new THREE.CylinderGeometry(shape.radiusTop ?? shape.radius, shape.radius, shape.height, shape.segments ?? 12);
+      break;
+    case 'cone':
+      geometry = new THREE.ConeGeometry(shape.radius, shape.height, shape.segments ?? 12);
       break;
   }
   if (part.rotation) {

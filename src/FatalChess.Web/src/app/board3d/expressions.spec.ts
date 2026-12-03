@@ -51,4 +51,18 @@ describe('expressões dos personagens', () => {
     }
     expect(idleGaze(0, 3)).not.toEqual(idleGaze(1500, 3));
   });
+
+  it('cara de vilão por padrão: sobrancelha em V, olho apertado e sorriso maligno', () => {
+    expect(POSES.neutral.browTilt).toBeLessThan(-0.3);
+    expect(POSES.neutral.lid).toBeGreaterThan(0.3);
+    expect(POSES.neutral.lidTilt).toBeGreaterThan(0);
+    expect(POSES.neutral.mouth).toBe('evil');
+  });
+
+  it('ao atacar a arma sobe e golpeia; com medo a pálpebra abre', () => {
+    expect(POSES.fierce.weaponRaise).toBeGreaterThan(POSES.neutral.weaponRaise);
+    expect(POSES.fierce.weaponSwing).toBeGreaterThan(POSES.neutral.weaponSwing);
+    expect(POSES.scared.lid).toBe(0);
+    expect(POSES.sad.weaponRaise).toBeLessThan(0);
+  });
 });

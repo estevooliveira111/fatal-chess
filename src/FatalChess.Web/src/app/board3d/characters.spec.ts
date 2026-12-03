@@ -1,5 +1,5 @@
 import { PieceType } from '../core/models';
-import { character } from './characters';
+import { character, weaponFor } from './characters';
 import { pieceHeight, radiusAt } from './geometry';
 
 const TYPES: PieceType[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
@@ -74,5 +74,36 @@ describe('personagens das peças', () => {
     expect(radiusAt('pawn', 0.6)).toBeCloseTo(0.13);
     expect(radiusAt('rook', 0.7)).toBeCloseTo(0.26);
     expect(radiusAt('king', 5)).toBe(0);
+  });
+
+  it('todo personagem anda armado, com aço ou magia', () => {
+    const names = TYPES.map((type) => weaponFor(type).name);
+    expect(new Set(names).size).toBe(TYPES.length);
+    for (const type of TYPES) {
+      const { weapon } = character(type);
+      expect(weapon.parts.some((p) => p.material === 'steel' || p.material === 'glow'), type).toBe(true);
+    }
+  });
+
+  it('a arma fica na mão, do lado de fora do corpo', () => {
+    for (const type of FRONT) {
+      const [x, y] = character(type).weapon.hand;
+      expect(Math.abs(x), type).toBeGreaterThan(radiusAt(type, y) - 0.02);
+    }
+  });
+
+  it('arma aponta para cima a partir da mão (fica mais alta que o punho)', () => {
+    for (const type of FRONT) {
+      const top = Math.max(...character(type).weapon.parts.map((p) => p.position[1]));
+      expect(top, type).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('peças com mãos têm a outra mão fechada do outro lado', () => {
+    for (const type of FRONT) {
+      const fists = character(type).accessories.filter((p) => p.material === 'body');
+      expect(fists.length, type).toBe(1);
+      expect(fists[0].position[0], type).toBeLessThan(0);
+    }
   });
 });

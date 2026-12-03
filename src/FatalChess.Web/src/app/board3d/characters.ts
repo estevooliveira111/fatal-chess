@@ -6,14 +6,16 @@ import { radiusAt } from './geometry';
  * e boca) que a cena anima conforme a expressão. Tudo no espaço da peça (antes da escala),
  * com o rosto olhando para +Z. Aqui só tem dados: a cena 3D transforma em malhas.
  */
-export type PartMaterial = 'eye' | 'pupil' | 'mouth' | 'cheek' | 'accent' | 'hair';
+export type PartMaterial = 'body' | 'eye' | 'pupil' | 'mouth' | 'cheek' | 'accent' | 'hair' | 'steel' | 'wood' | 'glow';
 
 export type Vec3 = [number, number, number];
 
 export type PartShape =
   | { kind: 'sphere'; radius: number; scale?: Vec3 }
   | { kind: 'box'; size: Vec3 }
-  | { kind: 'torus'; radius: number; tube: number; arc?: number };
+  | { kind: 'torus'; radius: number; tube: number; arc?: number }
+  | { kind: 'cylinder'; radius: number; height: number; radiusTop?: number; segments?: number }
+  | { kind: 'cone'; radius: number; height: number; segments?: number };
 
 export interface CharacterPart {
   shape: PartShape;
@@ -49,9 +51,134 @@ export interface FaceRig {
   browTilt: number;
 }
 
+/**
+ * Arma na mão do personagem. As partes ficam relativas à mão (o pivô): a cena gira a arma
+ * em volta da mão para ameaçar, brandir e golpear.
+ */
+export interface WeaponRig {
+  name: string;
+  hand: Vec3;
+  /** Eixo do golpe: 'x' aponta a arma para frente (para quem olha); 'z' levanta e abaixa (lança do cavalo). */
+  swingAxis: 'x' | 'z';
+  parts: CharacterPart[];
+}
+
 export interface Character {
   accessories: CharacterPart[];
   face: FaceRig;
+  weapon: WeaponRig;
+}
+
+const fist = (radius = 0.045): CharacterPart => ({ shape: { kind: 'sphere', radius }, material: 'body', position: [0, 0, 0] });
+
+/** Mão livre do outro lado do corpo, fechada. */
+function otherFist(type: PieceType, y: number): CharacterPart {
+  return { shape: { kind: 'sphere', radius: 0.045 }, material: 'body', position: [-(radiusAt(type, y) + 0.03), y, 0.04] };
+}
+
+/** Bola cravejada de espinhos (maça). */
+function spikedBall(y: number, radius: number): CharacterPart[] {
+  const parts: CharacterPart[] = [{ shape: { kind: 'sphere', radius }, material: 'steel', position: [0, y, 0] }];
+  const dirs: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7]];
+  for (const [dx, dy, dz] of dirs) {
+    parts.push({
+      shape: { kind: 'cone', radius: radius * 0.28, height: radius * 0.75, segments: 8 },
+      material: 'steel',
+      position: [dx * radius * 1.15, y + dy * radius * 1.15, dz * radius * 1.15],
+      // Cone nasce apontando para +Y: gira para a direção do espinho.
+      rotation: [Math.atan2(dz, dy) , 0, -Math.atan2(dx, Math.hypot(dy, dz))],
+    });
+  }
+  return parts;
+}
+
+export function weaponFor(type: PieceType): WeaponRig {
+  switch (type) {
+    // Soldado: lança comprida com ponta de aço.
+    case 'pawn':
+      return {
+        name: 'lança',
+        hand: [0.2, 0.36, 0.05],
+        swingAxis: 'x',
+        parts: [
+          fist(),
+          { shape: { kind: 'cylinder', radius: 0.012, height: 0.78 }, material: 'wood', position: [0, 0.2, 0] },
+          { shape: { kind: 'cone', radius: 0.032, height: 0.11, segments: 4 }, material: 'steel', position: [0, 0.645, 0] },
+          { shape: { kind: 'sphere', radius: 0.022 }, material: 'accent', position: [0, 0.57, 0] },
+        ],
+      };
+    // Torre: maça de espinhos gigante.
+    case 'rook':
+      return {
+        name: 'maça de espinhos',
+        hand: [0.3, 0.42, 0.06],
+        swingAxis: 'x',
+        parts: [fist(0.05), { shape: { kind: 'cylinder', radius: 0.02, height: 0.36 }, material: 'wood', position: [0, 0.12, 0] }, ...spikedBall(0.35, 0.075)],
+      };
+    // Bispo: cajado de feiticeiro com orbe brilhando.
+    case 'bishop':
+      return {
+        name: 'cajado mágico',
+        hand: [0.22, 0.45, 0.05],
+        swingAxis: 'x',
+        parts: [
+          fist(),
+          { shape: { kind: 'cylinder', radius: 0.014, height: 0.92 }, material: 'wood', position: [0, 0.2, 0] },
+          { shape: { kind: 'sphere', radius: 0.055 }, material: 'glow', position: [0, 0.72, 0] },
+          ...[0, 1, 2].map((i): CharacterPart => {
+            const angle = (i / 3) * Math.PI * 2;
+            return {
+              shape: { kind: 'cone', radius: 0.012, height: 0.1, segments: 6 },
+              material: 'accent',
+              position: [Math.cos(angle) * 0.05, 0.69, Math.sin(angle) * 0.05],
+              rotation: [Math.sin(angle) * 0.5, 0, -Math.cos(angle) * 0.5],
+            };
+          }),
+        ],
+      };
+    // Dama: espada longa.
+    case 'queen':
+      return {
+        name: 'espada',
+        hand: [0.25, 0.42, 0.06],
+        swingAxis: 'x',
+        parts: [
+          fist(),
+          { shape: { kind: 'sphere', radius: 0.022 }, material: 'accent', position: [0, -0.07, 0] },
+          { shape: { kind: 'cylinder', radius: 0.014, height: 0.11 }, material: 'hair', position: [0, -0.005, 0] },
+          { shape: { kind: 'box', size: [0.15, 0.024, 0.032] }, material: 'accent', position: [0, 0.06, 0] },
+          { shape: { kind: 'box', size: [0.038, 0.5, 0.01] }, material: 'steel', position: [0, 0.32, 0] },
+          { shape: { kind: 'cone', radius: 0.027, height: 0.07, segments: 4 }, material: 'steel', position: [0, 0.605, 0], rotation: [0, Math.PI / 4, 0] },
+        ],
+      };
+    // Rei: machado de guerra.
+    case 'king':
+      return {
+        name: 'machado de guerra',
+        hand: [0.26, 0.48, 0.06],
+        swingAxis: 'x',
+        parts: [
+          fist(0.05),
+          { shape: { kind: 'cylinder', radius: 0.017, height: 0.86 }, material: 'wood', position: [0, 0.2, 0] },
+          { shape: { kind: 'cylinder', radius: 0.15, height: 0.016, segments: 24 }, material: 'steel', position: [0.07, 0.52, 0], rotation: [Math.PI / 2, 0, 0] },
+          { shape: { kind: 'box', size: [0.1, 0.06, 0.03] }, material: 'accent', position: [0, 0.52, 0] },
+          { shape: { kind: 'cone', radius: 0.03, height: 0.1, segments: 6 }, material: 'steel', position: [-0.07, 0.52, 0], rotation: [0, 0, Math.PI / 2] },
+          { shape: { kind: 'cone', radius: 0.025, height: 0.1, segments: 6 }, material: 'steel', position: [0, 0.68, 0] },
+        ],
+      };
+    // Cavalo: lança de justa presa ao lado, apontando para frente do focinho.
+    case 'knight':
+      return {
+        name: 'lança de justa',
+        hand: [0.02, 0.5, 0.19],
+        swingAxis: 'z',
+        parts: [
+          { shape: { kind: 'cylinder', radius: 0.018, radiusTop: 0.008, height: 0.85 }, material: 'wood', position: [-0.3, 0, 0], rotation: [0, 0, Math.PI / 2] },
+          { shape: { kind: 'cone', radius: 0.05, height: 0.08, segments: 16 }, material: 'steel', position: [0.08, 0, 0], rotation: [0, 0, -Math.PI / 2] },
+          { shape: { kind: 'cone', radius: 0.012, height: 0.08, segments: 6 }, material: 'steel', position: [-0.76, 0, 0], rotation: [0, 0, Math.PI / 2] },
+        ],
+      };
+  }
 }
 
 /** Ponto na superfície do corpo, à frente, deslocado `x` para o lado. */
@@ -87,7 +214,7 @@ function cheeks(type: PieceType, y: number, spread: number): CharacterPart[] {
   }));
 }
 
-export function character(type: PieceType): Character {
+function baseCharacter(type: PieceType): Omit<Character, 'weapon'> {
   switch (type) {
     // Soldadinho: olhos grandes e capacete com aba.
     case 'pawn':
@@ -201,4 +328,19 @@ export function character(type: PieceType): Character {
       };
     }
   }
+}
+
+/** Mão livre do outro lado, na altura da mão da arma. */
+const FREE_HAND_Y: Record<PieceType, number | null> = { pawn: 0.36, rook: 0.42, bishop: 0.45, queen: 0.42, king: 0.48, knight: null };
+
+export function character(type: PieceType): Character {
+  const base = baseCharacter(type);
+  const accessories = [...base.accessories];
+  const handY = FREE_HAND_Y[type];
+  if (handY !== null) accessories.push(otherFist(type, handY));
+  if (type === 'knight') {
+    // Chifre de aço na testa: cavalo de guerra.
+    accessories.push({ shape: { kind: 'cone', radius: 0.035, height: 0.16, segments: 10 }, material: 'steel', position: [-0.14, 0.9, 0], rotation: [0, 0, 0.7] });
+  }
+  return { ...base, accessories, weapon: weaponFor(type) };
 }
