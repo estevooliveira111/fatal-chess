@@ -1,56 +1,72 @@
 import { PieceType } from '../core/models';
-import { characterParts } from './characters';
+import { character } from './characters';
 import { pieceHeight, radiusAt } from './geometry';
 
 const TYPES: PieceType[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
+const FRONT: PieceType[] = TYPES.filter((t) => t !== 'knight');
 
 describe('personagens das peças', () => {
-  it('toda peça tem dois olhos com pupilas, e eles piscam', () => {
-    for (const type of TYPES) {
-      const parts = characterParts(type);
-      expect(parts.filter((p) => p.material === 'eye').length, type).toBe(2);
-      expect(parts.filter((p) => p.material === 'pupil' && p.blink).length, type).toBe(2);
+  it('toda peça tem dois olhos', () => {
+    for (const type of TYPES) expect(character(type).face.eyes.length, type).toBe(2);
+  });
+
+  it('peças de frente têm sobrancelhas e boca para fazer expressões', () => {
+    for (const type of FRONT) {
+      const { face } = character(type);
+      expect(face.brows.map((b) => b.side), type).toEqual([-1, 1]);
+      expect(face.mouth, type).not.toBeNull();
     }
   });
 
-  it('olhos ficam à frente (rosto para +Z), simétricos, exceto no cavalo de perfil', () => {
-    for (const type of TYPES.filter((t) => t !== 'knight')) {
-      const [left, right] = characterParts(type).filter((p) => p.material === 'eye');
+  it('olhos ficam à frente (rosto para +Z) e simétricos', () => {
+    for (const type of FRONT) {
+      const [left, right] = character(type).face.eyes;
       expect(left.position[2], type).toBeGreaterThan(0);
+      expect(left.normal).toEqual([0, 0, 1]);
       expect(left.position[0]).toBeCloseTo(-right.position[0]);
       expect(left.position[1]).toBeCloseTo(right.position[1]);
     }
   });
 
-  it('pupila fica na frente do olho', () => {
-    for (const type of TYPES) {
-      const parts = characterParts(type);
-      const eye = parts.find((p) => p.material === 'eye')!;
-      const pupil = parts.find((p) => p.material === 'pupil')!;
-      expect(Math.abs(pupil.position[2]), type).toBeGreaterThan(Math.abs(eye.position[2]));
-    }
+  it('cavalo de perfil: um olho de cada lado da cabeça', () => {
+    const [a, b] = character('knight').face.eyes;
+    expect(a.normal[2]).toBe(-1);
+    expect(b.normal[2]).toBe(1);
   });
 
-  it('rosto encosta na superfície do corpo (nem enterrado, nem flutuando)', () => {
-    for (const type of TYPES.filter((t) => t !== 'knight')) {
-      const eye = characterParts(type).find((p) => p.material === 'eye')!;
-      const [x, y, z] = eye.position;
+  it('olhos encostam na superfície do corpo (nem enterrados, nem flutuando)', () => {
+    for (const type of FRONT) {
+      const { position: [x, y, z] } = character(type).face.eyes[0];
       const surface = radiusAt(type, y);
       expect(Math.hypot(x, z), type).toBeLessThan(surface);
       expect(Math.hypot(x, z), type).toBeGreaterThan(surface - 0.03);
     }
   });
 
+  it('sobrancelha fica acima do olho e a boca abaixo', () => {
+    for (const type of FRONT) {
+      const { face } = character(type);
+      const eyeTop = face.eyes[0].position[1] + face.eyes[0].size;
+      expect(face.brows[0].position[1], type).toBeGreaterThan(eyeTop - 0.01);
+      expect(face.mouth!.position[1], type).toBeLessThan(face.eyes[0].position[1] - face.eyes[0].size);
+    }
+  });
+
+  it('torre tem cara fechada e dama cara doce', () => {
+    expect(character('rook').face.browTilt).toBeLessThan(0);
+    expect(character('queen').face.browTilt).toBeGreaterThan(0);
+  });
+
   it('cada personagem tem seu acessório (capacete, óculos, coroa, cruz, crina…)', () => {
     for (const type of TYPES) {
-      const parts = characterParts(type);
-      expect(parts.some((p) => p.material === 'accent' || p.material === 'hair'), type).toBe(true);
+      const { accessories } = character(type);
+      expect(accessories.some((p) => p.material === 'accent' || p.material === 'hair'), type).toBe(true);
     }
   });
 
   it('rei continua a peça mais alta, com a cruz acima da dama', () => {
     const top = (type: PieceType) =>
-      Math.max(pieceHeight(type), ...characterParts(type).map((p) => p.position[1]));
+      Math.max(pieceHeight(type), ...character(type).accessories.map((p) => p.position[1]));
     expect(top('king')).toBeGreaterThan(top('queen'));
   });
 

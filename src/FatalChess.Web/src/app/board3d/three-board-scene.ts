@@ -4,7 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { squareName } from '../core/chess';
 import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
-import { characterParts, CharacterPart, PartMaterial } from './characters';
+import { character, CharacterPart, FaceRig, PartMaterial } from './characters';
+import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
@@ -29,6 +30,7 @@ const PIECE_SCALE = 0.86;
 /** Quanto a peça selecionada sobe, para mostrar que está "na mão". */
 const SELECTED_LIFT = 0.14;
 const MOVE_MS = 280;
+const DYING_MS = 950;
 const CAMERA_MS = 1100;
 const CLICK_TOLERANCE_PX = 6;
 
@@ -39,12 +41,43 @@ interface MovingPiece {
   start: number;
 }
 
-type MaterialKey = 'body' | PartMaterial;
+type MaterialKey = 'body' | 'inside' | PartMaterial;
 
 interface PiecePart {
   geometry: THREE.BufferGeometry;
   material: MaterialKey;
-  blink: boolean;
+}
+
+/** Geometrias de um tipo de peça (compartilhadas por todas as peças daquele tipo). */
+interface PieceKit {
+  parts: PiecePart[];
+  face: FaceRig;
+  eye: THREE.BufferGeometry[];
+  pupil: THREE.BufferGeometry[];
+  brow: THREE.BufferGeometry[];
+  mouth: Record<MouthShape, PiecePart[]> | null;
+}
+
+/** Partes móveis do rosto de uma peça e o estado da animação dela. */
+interface PieceRig {
+  body: THREE.Group;
+  face: FaceRig;
+  eyes: THREE.Mesh[];
+  pupils: THREE.Mesh[];
+  brows: THREE.Mesh[];
+  mouths: Partial<Record<MouthShape, THREE.Object3D>>;
+  pose: FacePose;
+  expression: Expression;
+  seed: number;
+  blinkPeriod: number;
+  yawOffset: number;
+}
+
+interface DyingPiece {
+  mesh: THREE.Object3D;
+  start: number;
+  /** Para onde a peça capturada é empurrada. */
+  push: THREE.Vector3;
 }
 
 interface CameraFlight {
@@ -68,7 +101,7 @@ export class ThreeBoardScene implements BoardScene {
   private readonly squares = new Map<string, THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>>();
   private readonly pieces = new Map<string, THREE.Object3D>();
   private readonly markers = new THREE.Group();
-  private readonly geometries = new Map<PieceType, PiecePart[]>();
+  private readonly kits = new Map<PieceType, PieceKit>();
   private readonly materials: Record<Color, Record<MaterialKey, THREE.Material>>;
   private readonly dotGeometry = new THREE.CircleGeometry(0.17, 40);
   private readonly ringGeometry = new THREE.RingGeometry(0.38, 0.46, 56);
@@ -80,6 +113,8 @@ export class ThreeBoardScene implements BoardScene {
   });
 
   private moving: MovingPiece[] = [];
+  private dying: DyingPiece[] = [];
+  private celebrating: { square: string; until: number } | null = null;
   private flight: CameraFlight | null = null;
   private clickHandler: ((square: string) => void) | null = null;
   private pointerDown: { x: number; y: number } | null = null;
@@ -109,6 +144,7 @@ export class ThreeBoardScene implements BoardScene {
     const pupil = new THREE.MeshPhysicalMaterial({ color: 0x0b0b10, roughness: 0.1, clearcoat: 1 });
     const mouth = new THREE.MeshStandardMaterial({ color: 0x8e2234, roughness: 0.4 });
     const cheek = new THREE.MeshStandardMaterial({ color: 0xf08a9a, roughness: 0.6, transparent: true, opacity: 0.8 });
+    const inside = new THREE.MeshStandardMaterial({ color: 0x3a0d14, roughness: 0.8, side: THREE.DoubleSide });
     this.materials = {
       white: {
         body: new THREE.MeshPhysicalMaterial({
@@ -125,6 +161,7 @@ export class ThreeBoardScene implements BoardScene {
         pupil,
         mouth,
         cheek,
+        inside,
       },
       black: {
         body: new THREE.MeshPhysicalMaterial({
@@ -139,6 +176,7 @@ export class ThreeBoardScene implements BoardScene {
         pupil,
         mouth: new THREE.MeshStandardMaterial({ color: 0xd8475a, roughness: 0.4 }),
         cheek,
+        inside,
       },
     };
 
@@ -189,9 +227,13 @@ export class ThreeBoardScene implements BoardScene {
         previous.delete(move.from);
         const captured = previous.get(move.to);
         if (captured) {
-          this.scene.remove(captured);
+          // A peça capturada leva um susto, tomba e é empurrada para fora.
           previous.delete(move.to);
+          const push = captured.position.clone().sub(mover.position).setY(0).normalize();
+          this.dying.push({ mesh: captured, start: now, push });
         }
+        // Quem jogou comemora um pouco depois de chegar.
+        this.celebrating = { square: move.to, until: now + MOVE_MS + 1400 };
         mover.userData['square'] = move.to;
         this.pieces.set(move.to, mover);
         const { x, z } = squareToWorld(move.to);
@@ -258,7 +300,7 @@ export class ThreeBoardScene implements BoardScene {
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.controls.removeEventListener('start', this.cancelFlight);
     this.controls.dispose();
-    for (const list of this.geometries.values()) list.forEach((part) => part.geometry.dispose());
+    for (const kit of this.kits.values()) kitGeometries(kit).forEach((g) => g.dispose());
     [this.dotGeometry, this.ringGeometry].forEach((g) => g.dispose());
     this.markerMaterial.dispose();
     for (const set of Object.values(this.materials)) Object.values(set).forEach((m) => m.dispose());
@@ -478,34 +520,76 @@ export class ThreeBoardScene implements BoardScene {
   }
 
   private createPiece(piece: Piece): THREE.Object3D {
+    const kit = this.kit(piece.type);
+    const materials = this.materials[piece.color];
+    const mesh = (geometry: THREE.BufferGeometry, key: MaterialKey) => {
+      const m = new THREE.Mesh(geometry, materials[key]);
+      m.castShadow = key === 'body' || key === 'accent' || key === 'hair';
+      m.receiveShadow = key === 'body';
+      return m;
+    };
+
+    // Grupo de fora: posição e para onde olha. Grupo de dentro (corpo): pula, treme e inclina.
     const group = new THREE.Group();
-    const blinkers: THREE.Object3D[] = [];
-    for (const part of this.pieceParts(piece.type)) {
-      const mesh = new THREE.Mesh(part.geometry, this.materials[piece.color][part.material]);
-      mesh.castShadow = part.material === 'body' || part.material === 'accent' || part.material === 'hair';
-      mesh.receiveShadow = part.material === 'body';
-      const offset = part.geometry.userData['offset'] as [number, number, number] | undefined;
-      if (offset) mesh.position.set(...offset);
-      if (part.blink) blinkers.push(mesh);
-      group.add(mesh);
+    const body = new THREE.Group();
+    body.scale.setScalar(PIECE_SCALE);
+    group.add(body);
+    for (const part of kit.parts) body.add(mesh(part.geometry, part.material));
+
+    const eyes = kit.face.eyes.map((eye, i) => {
+      const m = mesh(kit.eye[i], 'eye');
+      m.position.set(...eye.position);
+      body.add(m);
+      return m;
+    });
+    const pupils = kit.face.eyes.map((_, i) => {
+      const m = mesh(kit.pupil[i], 'pupil');
+      body.add(m);
+      return m;
+    });
+    const brows = kit.face.brows.map((_, i) => {
+      const m = mesh(kit.brow[i], 'hair');
+      body.add(m);
+      return m;
+    });
+    const mouths: Partial<Record<MouthShape, THREE.Object3D>> = {};
+    if (kit.mouth && kit.face.mouth) {
+      for (const [shape, parts] of Object.entries(kit.mouth) as [MouthShape, PiecePart[]][]) {
+        const holder = new THREE.Group();
+        holder.position.set(...kit.face.mouth.position);
+        for (const part of parts) holder.add(mesh(part.geometry, part.material));
+        holder.visible = shape === 'smile';
+        body.add(holder);
+        mouths[shape] = holder;
+      }
     }
-    group.scale.setScalar(PIECE_SCALE);
+
+    const rig: PieceRig = {
+      body,
+      face: kit.face,
+      eyes,
+      pupils,
+      brows,
+      mouths,
+      pose: { ...POSES.neutral },
+      expression: 'neutral',
+      seed: Math.random() * 1000,
+      blinkPeriod: 2800 + Math.random() * 3200,
+      // Cavalos de perfil, olhando para lados opostos (brancas para a esquerda, pretas para a direita).
+      yawOffset: piece.type === 'knight' && piece.color === 'black' ? Math.PI : 0,
+    };
     group.userData['key'] = pieceKey(piece);
-    group.userData['blinkers'] = blinkers;
-    // Cada personagem pisca no seu próprio ritmo.
-    group.userData['blinkSeed'] = Math.random() * 10000;
-    group.userData['blinkPeriod'] = 2800 + Math.random() * 3200;
-    // Cavalos de perfil, olhando para lados opostos (brancas para a esquerda, pretas para a direita).
-    group.userData['yawOffset'] = piece.type === 'knight' && piece.color === 'black' ? Math.PI : 0;
+    group.userData['rig'] = rig;
+    this.applyPose(rig, 0, { x: 0, y: 0 }, false);
     return group;
   }
 
-  private pieceParts(type: PieceType): PiecePart[] {
-    const cached = this.geometries.get(type);
+  private kit(type: PieceType): PieceKit {
+    const cached = this.kits.get(type);
     if (cached) return cached;
 
     const points = pieceProfile(type).map(([r, y]) => new THREE.Vector2(r, y));
-    const list: PiecePart[] = [{ geometry: new THREE.LatheGeometry(points, 64), material: 'body', blink: false }];
+    const parts: PiecePart[] = [{ geometry: new THREE.LatheGeometry(points, 64), material: 'body' }];
 
     if (type === 'rook') {
       // Ameias: seis dentes em volta do topo.
@@ -514,17 +598,62 @@ export class ThreeBoardScene implements BoardScene {
         const merlon = new THREE.BoxGeometry(0.07, 0.08, 0.1);
         merlon.rotateY(-angle);
         merlon.translate(Math.cos(angle) * 0.225, 0.84, Math.sin(angle) * 0.225);
-        list.push({ geometry: merlon, material: 'body', blink: false });
+        parts.push({ geometry: merlon, material: 'body' });
       }
     }
-    if (type === 'knight') list.push({ geometry: knightHead(), material: 'body', blink: false });
+    if (type === 'knight') parts.push({ geometry: knightHead(), material: 'body' });
 
-    for (const part of characterParts(type)) {
-      list.push({ geometry: partGeometry(part), material: part.material, blink: !!part.blink });
+    const { accessories, face } = character(type);
+    for (const part of accessories) parts.push({ geometry: partGeometry(part), material: part.material });
+
+    const kit: PieceKit = {
+      parts,
+      face,
+      eye: face.eyes.map((eye) => new THREE.SphereGeometry(eye.size, 24, 16).scale(1, 1.1, 0.75)),
+      pupil: face.eyes.map((eye) => new THREE.SphereGeometry(eye.size * 0.55, 16, 12)),
+      brow: face.brows.map((brow) => new THREE.BoxGeometry(brow.width, 0.017, 0.022)),
+      mouth: face.mouth ? mouthGeometries(face.mouth.width) : null,
+    };
+    this.kits.set(type, kit);
+    return kit;
+  }
+
+  /** Aplica a pose do rosto e do corpo (olhos, pupilas, sobrancelhas, boca, pulo, tremedeira). */
+  private applyPose(rig: PieceRig, time: number, gaze: { x: number; y: number }, moving: boolean): void {
+    const { pose, face } = rig;
+    const closed = (time + rig.seed * 10) % rig.blinkPeriod < 110;
+    const blink = closed ? 0.1 : 1;
+
+    face.eyes.forEach((eye, i) => {
+      rig.eyes[i].scale.set(pose.eyeScale, pose.eyeScale * blink, pose.eyeScale);
+      const depth = eye.size * 0.5 * pose.eyeScale;
+      const [nx, ny, nz] = eye.normal;
+      rig.pupils[i].position.set(
+        eye.position[0] + nx * depth + gaze.x * eye.size * 0.38 * Math.sign(nz || 1),
+        eye.position[1] + ny * depth + gaze.y * eye.size * 0.32 - eye.size * 0.04,
+        eye.position[2] + nz * depth,
+      );
+      const pupil = pose.pupilScale * Math.sqrt(pose.eyeScale);
+      rig.pupils[i].scale.set(pupil, pupil * blink, pupil);
+    });
+
+    face.brows.forEach((brow, i) => {
+      const m = rig.brows[i];
+      m.position.set(brow.position[0], brow.position[1] + pose.browLift, brow.position[2]);
+      m.rotation.z = -brow.side * (face.browTilt + pose.browTilt);
+    });
+
+    for (const [shape, holder] of Object.entries(rig.mouths) as [MouthShape, THREE.Object3D][]) {
+      holder.visible = shape === pose.mouth;
+      if (holder.visible) holder.scale.setScalar(pose.mouthScale);
     }
 
-    this.geometries.set(type, list);
-    return list;
+    const breathe = 1 + Math.sin(time / 650 + rig.seed) * 0.018;
+    rig.body.scale.set(PIECE_SCALE, PIECE_SCALE * breathe, PIECE_SCALE);
+    rig.body.position.y = moving ? 0 : Math.abs(Math.sin((time / pose.hopMs) * Math.PI)) * pose.hop;
+    rig.body.position.x = Math.sin(time / 23) * pose.shake * 0.6;
+    rig.body.rotation.z = Math.sin(time / 31) * pose.shake * 1.6;
+    rig.body.rotation.x = pose.lean;
   }
 
   private squareColor(name: string): number {
@@ -587,24 +716,62 @@ export class ThreeBoardScene implements BoardScene {
       });
     }
 
+    if (this.celebrating && time > this.celebrating.until) this.celebrating = null;
+    const threatened = new Set([...this.highlights.targets].filter((square) => this.pieces.has(square)));
+    const context = {
+      selected: this.highlights.selected,
+      threatened,
+      check: this.highlights.check,
+      celebrating: this.celebrating?.square ?? null,
+    };
+    const selectedMesh = context.selected ? this.pieces.get(context.selected) : undefined;
+
     for (const [square, mesh] of this.pieces) {
+      const rig = mesh.userData['rig'] as PieceRig;
+
       // Os personagens viram o rosto para quem está olhando o tabuleiro.
       const yaw =
-        Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z) +
-        (mesh.userData['yawOffset'] as number);
+        Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z) + rig.yawOffset;
       mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * 0.12;
 
-      // Piscar: os olhos fecham por ~120 ms de tempos em tempos.
-      const period = mesh.userData['blinkPeriod'] as number;
-      const closed = (time + (mesh.userData['blinkSeed'] as number)) % period < 120;
-      for (const eye of mesh.userData['blinkers'] as THREE.Object3D[]) eye.scale.y = closed ? 0.12 : 1;
+      // Expressão: muda aos poucos (a boca troca na hora).
+      const expression = expressionFor(square, context);
+      rig.expression = expression;
+      const target = POSES[expression];
+      rig.pose = { ...blendPose(rig.pose, target, 0.16), mouth: target.mouth, hopMs: target.hopMs };
 
-      // A peça selecionada sobe um pouco e "pula" de leve; as outras voltam para a casa.
+      // Olhar: quem está ameaçado encara o atacante; o resto passeia com os olhos.
+      let gaze = idleGaze(time, rig.seed);
+      if (selectedMesh && selectedMesh !== mesh && (expression === 'scared' || expression === 'panic')) {
+        gaze = lookAt(mesh, selectedMesh.position);
+      } else if (expression !== 'neutral') {
+        gaze = { x: 0, y: 0.1 };
+      }
+      this.applyPose(rig, time, gaze, animating.has(mesh));
+
+      // A peça selecionada sobe um pouco; as outras voltam para a casa.
       if (animating.has(mesh)) continue;
-      const selected = square === this.highlights.selected;
-      const goal = SQUARE_TOP + (selected ? SELECTED_LIFT + Math.abs(Math.sin(time / 180)) * 0.05 : 0);
+      const goal = SQUARE_TOP + (square === this.highlights.selected ? SELECTED_LIFT : 0);
       const dy = goal - mesh.position.y;
       mesh.position.y = Math.abs(dy) < 0.001 ? goal : mesh.position.y + dy * 0.25;
+    }
+
+    // Peças capturadas: susto, tombo e saem deslizando para fora do tabuleiro.
+    if (this.dying.length) {
+      this.dying = this.dying.filter((dead) => {
+        const rig = dead.mesh.userData['rig'] as PieceRig;
+        const t = Math.min(1, (time - dead.start) / DYING_MS);
+        rig.pose = { ...blendPose(rig.pose, t < 0.35 ? POSES.panic : POSES.sad, 0.25), mouth: t < 0.35 ? 'open' : 'frown' };
+        this.applyPose(rig, time, { x: 0, y: 0.4 }, false);
+        const fall = easeInOutCubic(Math.max(0, (t - 0.3) / 0.7));
+        dead.mesh.rotation.x = 0;
+        rig.body.rotation.x = -fall * (Math.PI / 2.2);
+        dead.mesh.position.addScaledVector(dead.push, fall * 0.03);
+        dead.mesh.position.y = SQUARE_TOP - fall * fall * 0.3;
+        dead.mesh.scale.setScalar(1 - fall * 0.85);
+        if (t >= 1) this.scene.remove(dead.mesh);
+        return t < 1;
+      });
     }
 
     // Marcadores de destino "respiram" de leve.
@@ -711,6 +878,60 @@ function shortestAngle(from: number, to: number): number {
   return diff;
 }
 
+/** Direção (no espaço da peça) para onde ela deve olhar para ver um ponto do mundo. */
+function lookAt(mesh: THREE.Object3D, point: THREE.Vector3): { x: number; y: number } {
+  const dx = point.x - mesh.position.x;
+  const dz = point.z - mesh.position.z;
+  const yaw = mesh.rotation.y;
+  const localX = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+  const length = Math.hypot(dx, dz) || 1;
+  return { x: Math.max(-1, Math.min(1, (localX / length) * 1.4)), y: -0.3 };
+}
+
+/** Bocas de cada expressão, centradas no ponto da boca e viradas para +Z. */
+function mouthGeometries(width: number): Record<MouthShape, PiecePart[]> {
+  const tube = width * 0.24;
+  const smile = new THREE.TorusGeometry(width, tube, 10, 28, Math.PI);
+  smile.rotateZ(Math.PI);
+  smile.translate(0, width * 0.55, 0);
+
+  const frown = new THREE.TorusGeometry(width * 0.9, tube, 10, 28, Math.PI);
+  frown.translate(0, -width * 0.5, 0);
+
+  // Sorriso aberto: meia-lua escura com dentinhos em cima.
+  const grin = new THREE.CircleGeometry(width * 1.15, 28, Math.PI, Math.PI);
+  grin.translate(0, width * 0.35, 0.008);
+  const teeth = new THREE.BoxGeometry(width * 1.5, width * 0.32, 0.008);
+  teeth.translate(0, width * 0.2, 0.012);
+
+  // Boca de susto: um "O".
+  const open = new THREE.SphereGeometry(width * 0.62, 18, 12);
+  open.scale(0.85, 1.15, 0.35);
+  const lips = new THREE.TorusGeometry(width * 0.6, tube * 0.7, 8, 24);
+  lips.scale(0.9, 1.2, 1);
+
+  const flat = new THREE.BoxGeometry(width * 1.6, tube * 1.2, 0.012);
+
+  return {
+    smile: [{ geometry: smile, material: 'mouth' }],
+    grin: [
+      { geometry: grin, material: 'inside' },
+      { geometry: teeth, material: 'eye' },
+    ],
+    open: [
+      { geometry: open, material: 'inside' },
+      { geometry: lips, material: 'mouth' },
+    ],
+    frown: [{ geometry: frown, material: 'mouth' }],
+    flat: [{ geometry: flat, material: 'mouth' }],
+  };
+}
+
+function kitGeometries(kit: PieceKit): THREE.BufferGeometry[] {
+  const mouths = kit.mouth ? Object.values(kit.mouth).flat().map((p) => p.geometry) : [];
+  return [...kit.parts.map((p) => p.geometry), ...kit.eye, ...kit.pupil, ...kit.brow, ...mouths];
+}
+
 function partGeometry(part: CharacterPart): THREE.BufferGeometry {
   const { shape } = part;
   let geometry: THREE.BufferGeometry;
@@ -730,11 +951,6 @@ function partGeometry(part: CharacterPart): THREE.BufferGeometry {
     const [x, y, z] = part.rotation;
     geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z)));
   }
-  if (part.blink) {
-    // Pisca em torno do centro do olho: deixa a geometria centrada e posiciona pela malha.
-    geometry.userData['offset'] = part.position;
-  } else {
-    geometry.translate(...part.position);
-  }
+  geometry.translate(...part.position);
   return geometry;
 }
