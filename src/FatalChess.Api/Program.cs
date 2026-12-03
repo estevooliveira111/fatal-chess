@@ -94,10 +94,12 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context =>
     {
-        // Arquivos do Angular têm hash no nome: podem ficar em cache para sempre. O index.html nunca.
-        context.Context.Response.Headers.CacheControl = context.File.Name == "index.html"
-            ? "no-cache"
-            : "public, max-age=31536000, immutable";
+        // Só os arquivos com hash no nome (main-ABC12345.js) podem ficar em cache para sempre.
+        // O resto (index.html, service worker, ngsw.json, manifesto, ícones) sempre revalida,
+        // senão o webapp instalado nunca enxerga uma versão nova.
+        context.Context.Response.Headers.CacheControl = StaticCache.IsHashed(context.File.Name)
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
     },
 });
 
@@ -126,3 +128,13 @@ app.MapFallbackToFile("index.html", new StaticFileOptions
 app.Run();
 
 public partial class Program;
+
+/// <summary>Regra de cache dos arquivos estáticos do Angular.</summary>
+public static partial class StaticCache
+{
+    // O Angular gera nomes como main-ABCD1234.js, chunk-ABCD1234.js e styles-ABCD1234.css.
+    [System.Text.RegularExpressions.GeneratedRegex(@"-[A-Z0-9]{8}\.(js|mjs|css)$")]
+    private static partial System.Text.RegularExpressions.Regex HashedName();
+
+    public static bool IsHashed(string fileName) => HashedName().IsMatch(fileName);
+}
