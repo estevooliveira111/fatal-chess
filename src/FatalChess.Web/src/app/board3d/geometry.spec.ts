@@ -1,4 +1,4 @@
-import { cameraPosition, pieceHeight, pieceProfile, squareToWorld, worldToSquare } from './geometry';
+import { cameraPosition, easeInOutCubic, pieceHeight, pieceProfile, squareToWorld, worldToSquare } from './geometry';
 import { PieceType } from '../core/models';
 
 describe('geometria do tabuleiro 3D', () => {
@@ -44,5 +44,19 @@ describe('geometria do tabuleiro 3D', () => {
     expect(pieceHeight('king')).toBeGreaterThan(pieceHeight('queen'));
     expect(pieceHeight('queen')).toBeGreaterThan(pieceHeight('bishop'));
     expect(pieceHeight('pawn')).toBeLessThan(pieceHeight('rook'));
+  });
+
+  it('peças (menos o cavalo) têm perfil detalhado, estilo Staunton', () => {
+    const types: PieceType[] = ['pawn', 'bishop', 'rook', 'queen', 'king'];
+    for (const type of types) expect(pieceProfile(type).length).toBeGreaterThanOrEqual(15);
+  });
+
+  it('suavização vai de 0 a 1, passa pelo meio e não sai do intervalo', () => {
+    expect(easeInOutCubic(0)).toBe(0);
+    expect(easeInOutCubic(1)).toBe(1);
+    expect(easeInOutCubic(0.5)).toBeCloseTo(0.5);
+    expect(easeInOutCubic(-1)).toBe(0);
+    expect(easeInOutCubic(2)).toBe(1);
+    expect(easeInOutCubic(0.25)).toBeLessThan(0.25);
   });
 });
