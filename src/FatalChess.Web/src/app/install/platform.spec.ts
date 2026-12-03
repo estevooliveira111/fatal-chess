@@ -23,4 +23,11 @@ describe('detecção do aparelho', () => {
     expect(detectBrowser(UA.linuxFirefox)).toBe('firefox');
     expect(detectBrowser(UA.iphone)).toBe('safari');
   });
+
+  it('quando não reconhece o aparelho, devolve "unknown"', () => {
+    expect(detectPlatform('')).toBe('unknown');
+    expect(detectPlatform('qualquer coisa')).toBe('unknown');
+    expect(detectPlatform('Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko)')).toBe('unknown');
+    expect(detectBrowser('')).toBe('other');
+  });
 });

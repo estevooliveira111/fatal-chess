@@ -16,6 +16,8 @@ import { Platform } from './platform';
 })
 export class InstallGuide {
   protected readonly install = inject(InstallService);
+  /** Aparelho detectado: mostra só o tutorial dele. Sem detecção, a pessoa escolhe nas abas. */
+  protected readonly detected = this.install.platform !== 'unknown';
   protected readonly tab = signal<Platform>(this.install.platform);
   protected readonly tabs: { id: Platform; label: string }[] = [
     { id: 'android', label: 'Android' },

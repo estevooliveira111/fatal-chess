@@ -1,6 +1,8 @@
 import { InjectionToken } from '@angular/core';
+import Bowser from 'bowser';
 
-export type Platform = 'android' | 'ios' | 'desktop';
+/** 'unknown': não deu para saber o aparelho — o convite deixa a pessoa escolher. */
+export type Platform = 'android' | 'ios' | 'desktop' | 'unknown';
 export type Browser = 'chrome' | 'edge' | 'samsung' | 'firefox' | 'safari' | 'other';
 
 export interface DeviceInfo {
@@ -23,20 +25,41 @@ export const DEVICE_INFO = new InjectionToken<DeviceInfo>('DEVICE_INFO', {
   }),
 });
 
+/** Lê o user agent com o Bowser. Se ele não reconhecer nada, devolve null. */
+function parse(userAgent: string): Bowser.Parser.ParsedResult | null {
+  if (!userAgent.trim()) return null;
+  try {
+    return Bowser.parse(userAgent);
+  } catch {
+    return null;
+  }
+}
+
 export function detectPlatform(userAgent: string, maxTouchPoints = 0): Platform {
-  if (/Android/i.test(userAgent)) return 'android';
-  if (/iPhone|iPad|iPod/i.test(userAgent)) return 'ios';
+  const result = parse(userAgent);
+  const os = result?.os.name;
+  if (os === 'Android') return 'android';
+  if (os === 'iOS' || os === 'iPadOS') return 'ios';
   // iPad novo se apresenta como Mac, mas tem tela de toque.
-  if (/Macintosh/i.test(userAgent) && maxTouchPoints > 1) return 'ios';
-  return 'desktop';
+  if (os === 'macOS' && maxTouchPoints > 1) return 'ios';
+  if (os && ['Windows', 'macOS', 'Linux', 'Chrome OS'].includes(os) && result?.platform.type !== 'tv') return 'desktop';
+  return 'unknown';
 }
 
 export function detectBrowser(userAgent: string): Browser {
-  if (/SamsungBrowser/i.test(userAgent)) return 'samsung';
-  if (/Edg(e|A|iOS)?\//i.test(userAgent)) return 'edge';
-  if (/Firefox|FxiOS/i.test(userAgent)) return 'firefox';
-  if (/OPR\//i.test(userAgent)) return 'other';
-  if (/Chrome|CriOS|Chromium/i.test(userAgent)) return 'chrome';
-  if (/Safari/i.test(userAgent)) return 'safari';
-  return 'other';
+  switch (parse(userAgent)?.browser.name) {
+    case 'Samsung Internet for Android':
+      return 'samsung';
+    case 'Microsoft Edge':
+      return 'edge';
+    case 'Firefox':
+      return 'firefox';
+    case 'Chrome':
+    case 'Chromium':
+      return 'chrome';
+    case 'Safari':
+      return 'safari';
+    default:
+      return 'other';
+  }
 }

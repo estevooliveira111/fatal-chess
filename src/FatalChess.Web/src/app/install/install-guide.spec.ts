@@ -72,12 +72,28 @@ describe('InstallGuide', () => {
     expect(el.querySelector('[data-test="steps-ios"]')?.textContent).toContain('Adicionar à Tela de Início');
   });
 
-  it('dá para trocar de aba e ver o tutorial de outro aparelho', async () => {
-    const { el, fixture } = await render(UA.androidChrome);
+  it('aparelho reconhecido: mostra só o tutorial dele, sem abas', async () => {
+    const { el } = await render(UA.androidChrome);
+    expect(el.querySelector('[data-test="device-tabs"]')).toBeNull();
+    expect(el.querySelector('[data-test="steps-desktop"]')).toBeNull();
+    expect(el.querySelector('[data-test="steps-ios"]')).toBeNull();
+  });
+
+  it('aparelho não reconhecido: pede para escolher e mostra o tutorial escolhido', async () => {
+    const { el, fixture } = await render('qualquer coisa');
+    const guide = el.querySelector('[data-test="install-guide"]');
+    expect(guide?.textContent).toContain('Instale o Fatal Chess');
+    expect(el.querySelector('[data-test="choose-device"]')).not.toBeNull();
+    expect(el.querySelector('.steps')).toBeNull();
+
     (el.querySelector('[data-test="tab-desktop"]') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(el.querySelector('[data-test="steps-desktop"]')).not.toBeNull();
-    expect(el.querySelector('[data-test="steps-android"]')).toBeNull();
+
+    (el.querySelector('[data-test="tab-android"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(el.querySelector('[data-test="steps-android"]')).not.toBeNull();
+    expect(el.querySelector('[data-test="steps-desktop"]')).toBeNull();
   });
 
   it('já instalado (aberto como app): não convida', async () => {
