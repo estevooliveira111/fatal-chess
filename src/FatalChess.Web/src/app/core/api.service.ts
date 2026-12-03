@@ -34,27 +34,30 @@ export class ApiService {
   }
 
   move(id: string, token: string, uci: string): Promise<GameState> {
-    return this.action(id, 'moves', { token, uci });
+    return this.action(id, token, 'moves', { uci });
   }
 
   resign(id: string, token: string): Promise<GameState> {
-    return this.action(id, 'resign', { token });
+    return this.action(id, token, 'resign');
   }
 
   offerDraw(id: string, token: string): Promise<GameState> {
-    return this.action(id, 'draw/offer', { token });
+    return this.action(id, token, 'draw/offer');
   }
 
   acceptDraw(id: string, token: string): Promise<GameState> {
-    return this.action(id, 'draw/accept', { token });
+    return this.action(id, token, 'draw/accept');
   }
 
   declineDraw(id: string, token: string): Promise<GameState> {
-    return this.action(id, 'draw/decline', { token });
+    return this.action(id, token, 'draw/decline');
   }
 
-  private action(id: string, path: string, body: object): Promise<GameState> {
-    return firstValueFrom(this.http.post<GameState>(`/api/games/${encodeURIComponent(id)}/${path}`, body));
+  /** O token vai só no cabeçalho Authorization (nunca no corpo nem na URL). */
+  private action(id: string, token: string, path: string, body: object = {}): Promise<GameState> {
+    return firstValueFrom(
+      this.http.post<GameState>(`/api/games/${encodeURIComponent(id)}/${path}`, body, { headers: bearer(token) }),
+    );
   }
 }
 

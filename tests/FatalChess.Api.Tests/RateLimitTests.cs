@@ -29,7 +29,7 @@ public class RateLimitTests(WebApplicationFactory<Program> factory) : IClassFixt
 
         foreach (var uci in new[] { "e2e4", "e7e5", "g1f3", "b8c6" })
             Assert.Equal(HttpStatusCode.OK,
-                (await client.PostJson($"/api/games/{partida.GameId}/moves", new MoveRequest(partida.Token!, uci))).StatusCode);
+                (await client.PostAs($"/api/games/{partida.GameId}/moves", partida.Token!, new MoveRequest(uci))).StatusCode);
     }
 
     [Fact]

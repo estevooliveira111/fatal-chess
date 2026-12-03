@@ -10,7 +10,7 @@ describe('GameClient', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let client: GameClient;
   let seats: SessionStore;
-  let hub: { connect: ReturnType<typeof vi.fn>; setToken: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; makeMove: ReturnType<typeof vi.fn>; isConnected: boolean; status: () => string };
+  let hub: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; makeMove: ReturnType<typeof vi.fn>; isConnected: boolean; status: () => string };
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -24,7 +24,6 @@ describe('GameClient', () => {
     };
     hub = {
       connect: vi.fn().mockResolvedValue(undefined),
-      setToken: vi.fn().mockResolvedValue(undefined),
       disconnect: vi.fn().mockResolvedValue(undefined),
       makeMove: vi.fn().mockResolvedValue(null),
       isConnected: false,

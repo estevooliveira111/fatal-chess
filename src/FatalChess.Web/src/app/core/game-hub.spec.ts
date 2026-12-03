@@ -29,19 +29,22 @@ describe('GameHub', () => {
   let fake: FakeConnection;
   let hub: GameHub;
   let modes: HubTransportMode[];
+  let tokens: (() => string)[];
   let next: FakeConnection[];
 
   beforeEach(() => {
     fake = new FakeConnection();
     modes = [];
+    tokens = [];
     next = [];
     TestBed.configureTestingModule({
       providers: [
         GameHub,
         {
           provide: HUB_CONNECTION_FACTORY,
-          useValue: (mode: HubTransportMode) => {
+          useValue: (mode: HubTransportMode, token: () => string) => {
             modes.push(mode);
+            tokens.push(token);
             return next.shift() ?? fake;
           },
         },
@@ -55,7 +58,7 @@ describe('GameHub', () => {
     await hub.connect('g1', 'tok', (s) => updates.push(s.version));
 
     expect(fake.start).toHaveBeenCalled();
-    expect(fake.invoke).toHaveBeenCalledWith('JoinGame', 'g1', 'tok');
+    expect(fake.invoke).toHaveBeenCalledWith('JoinGame', 'g1');
     expect(hub.status()).toBe('connected');
     expect(updates).toEqual([5]);
   });
@@ -94,17 +97,17 @@ describe('GameHub', () => {
     expect(hub.status()).toBe('disconnected');
   });
 
-  it('setToken entra de novo com o token novo', async () => {
-    await hub.connect('g1', null, () => {});
-    await hub.setToken('novo');
-    expect(fake.invoke).toHaveBeenLastCalledWith('JoinGame', 'g1', 'novo');
+  it('o token vai na conexão (accessTokenFactory), não nos parâmetros', async () => {
+    await hub.connect('g1', 'tok', () => {});
+    expect(tokens[0]()).toBe('tok');
+    for (const call of fake.invoke.mock.calls) expect(call).not.toContain('tok');
   });
 
-  it('makeMove chama o hub com o token', async () => {
+  it('makeMove chama o hub sem o token nos parâmetros', async () => {
     await hub.connect('g1', 'tok', () => {});
     fake.invoke.mockResolvedValue(null);
     expect(await hub.makeMove('e2e4')).toBeNull();
-    expect(fake.invoke).toHaveBeenLastCalledWith('MakeMove', 'g1', 'tok', 'e2e4');
+    expect(fake.invoke).toHaveBeenLastCalledWith('MakeMove', 'g1', 'e2e4');
   });
 
   it('disconnect para a conexão', async () => {
@@ -128,7 +131,7 @@ describe('GameHub', () => {
 
     expect(modes).toEqual(['websocket', 'auto']);
     expect(hub.status()).toBe('connected');
-    expect(fake.invoke).toHaveBeenCalledWith('JoinGame', 'g1', 'tok');
+    expect(fake.invoke).toHaveBeenCalledWith('JoinGame', 'g1');
   });
 
   it('reconectar na mão abre uma conexão nova quando estava caída', async () => {
@@ -141,7 +144,7 @@ describe('GameHub', () => {
     await hub.reconnect();
 
     expect(hub.status()).toBe('connected');
-    expect(fresh.invoke).toHaveBeenCalledWith('JoinGame', 'g1', 'tok');
+    expect(fresh.invoke).toHaveBeenCalledWith('JoinGame', 'g1');
   });
 
   it('quando a internet volta, reconecta sozinho', async () => {

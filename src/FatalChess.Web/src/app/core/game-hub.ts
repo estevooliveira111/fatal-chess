@@ -17,18 +17,21 @@ export const reconnectPolicy: IRetryPolicy = {
 };
 
 /** Permite trocar a conexão real por uma falsa nos testes. */
-export const HUB_CONNECTION_FACTORY = new InjectionToken<(mode: HubTransportMode) => HubConnection>(
-  'HUB_CONNECTION_FACTORY',
-  {
+export const HUB_CONNECTION_FACTORY = new InjectionToken<
+  (mode: HubTransportMode, token: () => string) => HubConnection
+>('HUB_CONNECTION_FACTORY', {
     providedIn: 'root',
-    factory: () => (mode: HubTransportMode) => {
+    factory: () => (mode: HubTransportMode, token: () => string) => {
+      // O token vai na conexão (cabeçalho Authorization; no WebSocket, access_token só no handshake),
+      // nunca como parâmetro dos métodos.
+      const accessTokenFactory = token;
       const connection = new HubConnectionBuilder()
         // URL relativa: sempre o mesmo domínio da página (https → wss://chess.estevoo-dev.com/hubs/game).
         .withUrl(
           '/hubs/game',
           mode === 'websocket'
-            ? { transport: HttpTransportType.WebSockets, skipNegotiation: true }
-            : { transport: HttpTransportType.WebSockets | HttpTransportType.LongPolling },
+            ? { transport: HttpTransportType.WebSockets, skipNegotiation: true, accessTokenFactory }
+            : { transport: HttpTransportType.WebSockets | HttpTransportType.LongPolling, accessTokenFactory },
         )
         .withAutomaticReconnect(reconnectPolicy)
         .withServerTimeout(30000)
@@ -37,8 +40,7 @@ export const HUB_CONNECTION_FACTORY = new InjectionToken<(mode: HubTransportMode
         .build();
       return connection;
     },
-  },
-);
+  });
 
 /** Conexão em tempo real com uma partida (SignalR /hubs/game). */
 @Injectable()
@@ -81,7 +83,7 @@ export class GameHub {
     await this.stopCurrent();
     this.status.set('connecting');
     for (const mode of ['websocket', 'auto'] as const) {
-      const connection = this.createConnection(mode);
+      const connection = this.createConnection(mode, () => this.token ?? '');
       this.connection = connection;
       this.wire(connection);
       try {
@@ -128,15 +130,9 @@ export class GameHub {
     if (this.status() === 'disconnected') void this.reconnect();
   };
 
-  /** Troca o token (ex.: visitante que acabou de ocupar a cadeira). */
-  async setToken(token: string | null): Promise<void> {
-    this.token = token;
-    if (this.status() === 'connected') await this.joinGroup();
-  }
-
   /** Lances pelo hub (mais rápido que REST). Retorna o erro, ou null se deu certo. */
   makeMove(uci: string): Promise<ErrorResponse | null> {
-    return this.connection!.invoke<ErrorResponse | null>('MakeMove', this.gameId, this.token, uci);
+    return this.connection!.invoke<ErrorResponse | null>('MakeMove', this.gameId, uci);
   }
 
   get isConnected(): boolean {
@@ -169,7 +165,7 @@ export class GameHub {
   private async joinGroup(): Promise<void> {
     if (!this.connection) return;
     try {
-      const state = await this.connection.invoke<GameState>('JoinGame', this.gameId, this.token);
+      const state = await this.connection.invoke<GameState>('JoinGame', this.gameId);
       this.onUpdate(state);
     } catch {
       // partida expirou ou conexão caiu; a reconexão automática tenta de novo

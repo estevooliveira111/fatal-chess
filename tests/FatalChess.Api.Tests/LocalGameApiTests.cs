@@ -52,8 +52,8 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var r1 = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "e2e4"));
-        var r2 = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "e7e5"));
+        var r1 = await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest("e2e4"));
+        var r2 = await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest("e7e5"));
 
         Assert.Equal(HttpStatusCode.OK, r1.StatusCode);
         Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
@@ -68,7 +68,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var response = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "e2e5"));
+        var response = await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest("e2e5"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ActionError.IllegalMove, (await response.Read<ErrorResponse>()).Error);
@@ -79,7 +79,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var response = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest("token-falso", "e2e4"));
+        var response = await _client.PostAs($"/api/games/{created.GameId}/moves", "token-falso", new MoveRequest("e2e4"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -89,7 +89,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
         foreach (var uci in new[] { "e2e4", "d7d5", "e4d5" })
-            await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, uci));
+            await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest(uci));
 
         var state = (await _client.GetAs($"/api/games/{created.GameId}", created.Token))
             .Read<GameStateDto>();
@@ -103,7 +103,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
         var created = await CriarLocal();
         HttpResponseMessage last = null!;
         foreach (var uci in new[] { "f2f3", "e7e5", "g2g4", "d8h4" })
-            last = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, uci));
+            last = await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest(uci));
 
         var state = await last.Read<GameStateDto>();
         Assert.Equal(GameStatus.Checkmate, state.Status);
@@ -112,7 +112,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
         Assert.Equal("e1", state.CheckSquare);
         Assert.Empty(state.LegalMoves);
 
-        var depois = await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "a2a3"));
+        var depois = await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest("a2a3"));
         Assert.Equal(HttpStatusCode.Conflict, depois.StatusCode);
         Assert.Equal(ActionError.GameOver, (await depois.Read<ErrorResponse>()).Error);
     }
@@ -122,7 +122,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var response = await _client.PostJson($"/api/games/{created.GameId}/resign", new TokenRequest(created.Token!));
+        var response = await _client.PostAs($"/api/games/{created.GameId}/resign", created.Token!);
 
         var state = await response.Read<GameStateDto>();
         Assert.Equal(GameStatus.Resignation, state.Status);
@@ -134,7 +134,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var state = await (await _client.PostJson($"/api/games/{created.GameId}/draw/offer", new TokenRequest(created.Token!)))
+        var state = await (await _client.PostAs($"/api/games/{created.GameId}/draw/offer", created.Token!))
             .Read<GameStateDto>();
 
         Assert.Equal(GameStatus.DrawAgreement, state.Status);
@@ -144,7 +144,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     public async Task Pgn_DownloadDaPartida()
     {
         var created = await CriarLocal();
-        await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "e2e4"));
+        await _client.PostAs($"/api/games/{created.GameId}/moves", created.Token!, new MoveRequest("e2e4"));
 
         var response = await _client.GetAs($"/api/games/{created.GameId}/pgn", created.Token);
 

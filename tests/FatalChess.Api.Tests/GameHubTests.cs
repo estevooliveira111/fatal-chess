@@ -39,13 +39,15 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
         }
     }
 
-    private async Task<Cliente> Conectar()
+    /// <summary>Conecta com o token do jogador na conexão (como o accessTokenFactory do navegador).</summary>
+    private async Task<Cliente> Conectar(string? token = null)
     {
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(factory.Server.BaseAddress, GameHub.Path), options =>
             {
                 options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
                 options.Transports = HttpTransportType.LongPolling;
+                if (token is not null) options.AccessTokenProvider = () => Task.FromResult<string?>(token);
             })
             .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)))
             .Build();
@@ -70,9 +72,9 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task JoinGame_DevolveEstado_EMarcaJogadorConectado()
     {
         var (brancas, _) = await PartidaOnline();
-        var cliente = await Conectar();
+        var cliente = await Conectar(brancas.Token);
 
-        var state = await cliente.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
+        var state = await cliente.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
 
         Assert.Equal(brancas.GameId, state.Id);
         Assert.True(state.Players.White?.Connected);
@@ -82,10 +84,10 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     [Fact]
     public async Task JoinGame_PartidaInexistente_Erro()
     {
-        var cliente = await Conectar();
+        var cliente = await Conectar(null);
 
         var ex = await Assert.ThrowsAsync<HubException>(() =>
-            cliente.Connection.InvokeAsync<GameStateDto>("JoinGame", "naoexiste", null, Ct));
+            cliente.Connection.InvokeAsync<GameStateDto>("JoinGame", "naoexiste", Ct));
 
         Assert.Contains("não encontrada", ex.Message);
     }
@@ -94,12 +96,12 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task LanceDeUmJogador_ChegaNoOutro()
     {
         var (brancas, pretas) = await PartidaOnline();
-        var a = await Conectar();
-        var b = await Conectar();
-        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
-        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, pretas.Token, Ct);
+        var a = await Conectar(brancas.Token);
+        var b = await Conectar(pretas.Token);
+        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
+        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
 
-        var erro = await a.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, brancas.Token, "e2e4", Ct);
+        var erro = await a.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, "e2e4", Ct);
         Assert.Null(erro);
 
         var recebido = await b.EsperarAte(s => s.SanMoves.Count == 1);
@@ -112,10 +114,10 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task LanceForaDaVez_RecebeMoveRejected()
     {
         var (brancas, pretas) = await PartidaOnline();
-        var b = await Conectar();
-        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, pretas.Token, Ct);
+        var b = await Conectar(pretas.Token);
+        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
 
-        var erro = await b.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, pretas.Token, "e7e5", Ct);
+        var erro = await b.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, "e7e5", Ct);
 
         Assert.Equal(ActionError.NotYourTurn, erro?.Error);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
@@ -128,10 +130,10 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task LancePorRest_TambemAvisaPeloHub()
     {
         var (brancas, pretas) = await PartidaOnline();
-        var b = await Conectar();
-        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, pretas.Token, Ct);
+        var b = await Conectar(pretas.Token);
+        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
 
-        await _http.PostJson($"/api/games/{brancas.GameId}/moves", new MoveRequest(brancas.Token!, "d2d4"));
+        await _http.PostAs($"/api/games/{brancas.GameId}/moves", brancas.Token!, new MoveRequest("d2d4"));
 
         var recebido = await b.EsperarAte(s => s.SanMoves.Count == 1);
         Assert.Equal("d4", recebido.SanMoves[0]);
@@ -141,19 +143,19 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task AbandonarEEmpate_PeloHub()
     {
         var (brancas, pretas) = await PartidaOnline();
-        var a = await Conectar();
-        var b = await Conectar();
-        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
-        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, pretas.Token, Ct);
+        var a = await Conectar(brancas.Token);
+        var b = await Conectar(pretas.Token);
+        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
+        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
 
-        Assert.Null(await a.Connection.InvokeAsync<ErrorResponse?>("OfferDraw", brancas.GameId, brancas.Token, Ct));
+        Assert.Null(await a.Connection.InvokeAsync<ErrorResponse?>("OfferDraw", brancas.GameId, Ct));
         var proposta = await b.EsperarAte(s => s.DrawOfferedBy == Color.White);
         Assert.NotNull(proposta);
 
-        Assert.Null(await b.Connection.InvokeAsync<ErrorResponse?>("DeclineDraw", brancas.GameId, pretas.Token, Ct));
+        Assert.Null(await b.Connection.InvokeAsync<ErrorResponse?>("DeclineDraw", brancas.GameId, Ct));
         await a.EsperarAte(s => s.DrawOfferedBy is null && s.Version > proposta.Version);
 
-        Assert.Null(await b.Connection.InvokeAsync<ErrorResponse?>("Resign", brancas.GameId, pretas.Token, Ct));
+        Assert.Null(await b.Connection.InvokeAsync<ErrorResponse?>("Resign", brancas.GameId, Ct));
         var fim = await a.EsperarAte(s => s.Status == GameStatus.Resignation);
         Assert.Equal(GameResult.WhiteWins, fim.Result);
 
@@ -161,7 +163,7 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
         cts.CancelAfter(TimeSpan.FromSeconds(10));
         Assert.Equal(GameStatus.Resignation, (await a.GameOvers.Reader.ReadAsync(cts.Token)).Status);
 
-        var depois = await a.Connection.InvokeAsync<ErrorResponse?>("AcceptDraw", brancas.GameId, brancas.Token, Ct);
+        var depois = await a.Connection.InvokeAsync<ErrorResponse?>("AcceptDraw", brancas.GameId, Ct);
         Assert.Equal(ActionError.GameOver, depois?.Error);
     }
 
@@ -169,10 +171,10 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task Desconectar_AvisaQueOJogadorSaiu()
     {
         var (brancas, pretas) = await PartidaOnline();
-        var a = await Conectar();
-        var b = await Conectar();
-        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
-        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, pretas.Token, Ct);
+        var a = await Conectar(brancas.Token);
+        var b = await Conectar(pretas.Token);
+        await a.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
+        await b.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct);
         await a.EsperarAte(s => s.Players.Black?.Connected == true);
 
         await b.Connection.StopAsync(Ct);
@@ -188,13 +190,13 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     public async Task SemTokenDeJogador_NaoEntraNaPartida_NemRecebeLances(string? token)
     {
         var (brancas, _) = await PartidaOnline();
-        var intruso = await Conectar();
+        var intruso = await Conectar(token);
 
         var erro = await Assert.ThrowsAsync<HubException>(() =>
-            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, token, Ct));
+            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct));
         Assert.Contains("não encontrada", erro.Message);
 
-        await _http.PostJson($"/api/games/{brancas.GameId}/moves", new MoveRequest(brancas.Token!, "c2c4"));
+        await _http.PostAs($"/api/games/{brancas.GameId}/moves", brancas.Token!, new MoveRequest("c2c4"));
         await Task.Delay(200, Ct);
         Assert.False(intruso.Updates.Reader.TryRead(out _));
     }
@@ -204,10 +206,10 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
     {
         var (brancas, _) = await PartidaOnline();
         var (outra, _) = await PartidaOnline();
-        var intruso = await Conectar();
+        var intruso = await Conectar(outra.Token);
 
         await Assert.ThrowsAsync<HubException>(() =>
-            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, outra.Token, Ct));
+            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, Ct));
     }
 
     [Fact]
@@ -216,7 +218,7 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
         var (brancas, _) = await PartidaOnline();
         var antes = (await (await _http.GetAs($"/api/games/{brancas.GameId}", brancas.Token)).Read<GameStateDto>()).Version;
 
-        var depois = await (await _http.PostJson($"/api/games/{brancas.GameId}/moves", new MoveRequest(brancas.Token!, "e2e4")))
+        var depois = await (await _http.PostAs($"/api/games/{brancas.GameId}/moves", brancas.Token!, new MoveRequest("e2e4")))
             .Read<GameStateDto>();
 
         Assert.True(depois.Version > antes);

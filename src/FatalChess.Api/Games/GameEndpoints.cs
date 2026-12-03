@@ -29,20 +29,21 @@ public static class GameEndpoints
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")
                 : Error(ActionError.GameNotFound));
 
-        games.MapPost("/{id}/moves", async (string id, MoveRequest request, GameService service) =>
-            ToResult(await service.MoveAsync(id, request.Token, request.Uci)));
+        // Ações: o token vem só do cabeçalho Authorization (nunca do corpo nem da URL).
+        games.MapPost("/{id}/moves", async (string id, MoveRequest request, HttpContext http, GameService service) =>
+            ToResult(await service.MoveAsync(id, BearerToken(http) ?? "", request.Uci)));
 
-        games.MapPost("/{id}/resign", async (string id, TokenRequest request, GameService service) =>
-            ToResult(await service.ResignAsync(id, request.Token)));
+        games.MapPost("/{id}/resign", async (string id, HttpContext http, GameService service) =>
+            ToResult(await service.ResignAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/offer", async (string id, TokenRequest request, GameService service) =>
-            ToResult(await service.OfferDrawAsync(id, request.Token)));
+        games.MapPost("/{id}/draw/offer", async (string id, HttpContext http, GameService service) =>
+            ToResult(await service.OfferDrawAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/accept", async (string id, TokenRequest request, GameService service) =>
-            ToResult(await service.AcceptDrawAsync(id, request.Token)));
+        games.MapPost("/{id}/draw/accept", async (string id, HttpContext http, GameService service) =>
+            ToResult(await service.AcceptDrawAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/decline", async (string id, TokenRequest request, GameService service) =>
-            ToResult(await service.DeclineDrawAsync(id, request.Token)));
+        games.MapPost("/{id}/draw/decline", async (string id, HttpContext http, GameService service) =>
+            ToResult(await service.DeclineDrawAsync(id, BearerToken(http) ?? "")));
 
         // Convite secreto de uso único: o id da partida sozinho não deixa ninguém entrar.
         app.MapPost("/api/invites/{code}/join", async (string code, JoinRequest request, GameService service) =>

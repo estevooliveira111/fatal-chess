@@ -12,9 +12,8 @@ public sealed record CreateGameRequest(
 /// <summary>Entrar pelo convite secreto: só o apelido (o código vai na URL da API).</summary>
 public sealed record JoinRequest(string? Nickname = null);
 
-public sealed record TokenRequest(string Token);
-
-public sealed record MoveRequest(string Token, string Uci);
+/// <summary>Lance pela API REST. O token vai só no cabeçalho Authorization: Bearer.</summary>
+public sealed record MoveRequest(string Uci);
 
 public sealed record JoinResponse(string GameId, string Token, PlayerRole Role, GameStateDto State);
 

@@ -5,6 +5,8 @@ namespace FatalChess.Api.Games;
 
 /// <summary>
 /// Tempo real da partida. Cliente → servidor: JoinGame, MakeMove, Resign, OfferDraw, AcceptDraw, DeclineDraw.
+/// O token do jogador vem da conexão (accessTokenFactory: cabeçalho Authorization ou access_token
+/// no handshake do WebSocket), nunca dos parâmetros dos métodos.
 /// Servidor → cliente: GameUpdated(state), MoveRejected(error), GameOver(state), GameExpired(id).
 /// </summary>
 public sealed class GameHub(GameStore store, GameService service, IGameNotifier notifier, TimeProvider time) : Hub
@@ -14,8 +16,24 @@ public sealed class GameHub(GameStore store, GameService service, IGameNotifier 
     /// <summary>Conexão → (partida, token) para saber quem saiu quando a conexão cai.</summary>
     private static readonly ConcurrentDictionary<string, (string GameId, string? Token)> Subscriptions = new();
 
-    public async Task<GameStateDto> JoinGame(string gameId, string? token)
+    private const string TokenKey = "token";
+
+    /// <summary>Token da conexão: lido uma vez, no handshake.</summary>
+    private string Token => Context.Items.TryGetValue(TokenKey, out var t) && t is string s ? s : "";
+
+    public override Task OnConnectedAsync()
     {
+        var http = Context.GetHttpContext();
+        var token = http is null ? null : GameEndpoints.BearerToken(http);
+        // Browsers não mandam cabeçalho no WebSocket: o SignalR põe o token em access_token só no handshake.
+        if (string.IsNullOrEmpty(token)) token = http?.Request.Query["access_token"].ToString();
+        Context.Items[TokenKey] = token ?? "";
+        return base.OnConnectedAsync();
+    }
+
+    public async Task<GameStateDto> JoinGame(string gameId)
+    {
+        var token = Token;
         // Só jogador entra no grupo da partida (e recebe os lances ao vivo).
         if (!service.TryGetForPlayer(gameId, token, out var session))
             throw new HubException(ActionError.GameNotFound.Message());
@@ -30,9 +48,9 @@ public sealed class GameHub(GameStore store, GameService service, IGameNotifier 
         return session.ToState(time.GetUtcNow());
     }
 
-    public async Task<ErrorResponse?> MakeMove(string gameId, string token, string uci)
+    public async Task<ErrorResponse?> MakeMove(string gameId, string uci)
     {
-        var (_, error) = await service.MoveAsync(gameId, token, uci);
+        var (_, error) = await service.MoveAsync(gameId, Token, uci);
         if (error == ActionError.None) return null;
 
         var response = new ErrorResponse(error, error.Message());
@@ -40,17 +58,17 @@ public sealed class GameHub(GameStore store, GameService service, IGameNotifier 
         return response;
     }
 
-    public async Task<ErrorResponse?> Resign(string gameId, string token) =>
-        ToError((await service.ResignAsync(gameId, token)).Error);
+    public async Task<ErrorResponse?> Resign(string gameId) =>
+        ToError((await service.ResignAsync(gameId, Token)).Error);
 
-    public async Task<ErrorResponse?> OfferDraw(string gameId, string token) =>
-        ToError((await service.OfferDrawAsync(gameId, token)).Error);
+    public async Task<ErrorResponse?> OfferDraw(string gameId) =>
+        ToError((await service.OfferDrawAsync(gameId, Token)).Error);
 
-    public async Task<ErrorResponse?> AcceptDraw(string gameId, string token) =>
-        ToError((await service.AcceptDrawAsync(gameId, token)).Error);
+    public async Task<ErrorResponse?> AcceptDraw(string gameId) =>
+        ToError((await service.AcceptDrawAsync(gameId, Token)).Error);
 
-    public async Task<ErrorResponse?> DeclineDraw(string gameId, string token) =>
-        ToError((await service.DeclineDrawAsync(gameId, token)).Error);
+    public async Task<ErrorResponse?> DeclineDraw(string gameId) =>
+        ToError((await service.DeclineDrawAsync(gameId, Token)).Error);
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {

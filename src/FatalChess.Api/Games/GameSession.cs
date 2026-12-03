@@ -108,7 +108,7 @@ public sealed class GameSession
     /// <summary>Este é o código de convite (ainda não usado) desta partida?</summary>
     public bool HasInvite(string code)
     {
-        lock (_sync) return _inviteCode is not null && _inviteCode == code;
+        lock (_sync) return Secrets.Equal(_inviteCode, code);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            if (_inviteCode is null || _inviteCode != code) return null;
+            if (!Secrets.Equal(_inviteCode, code)) return null;
             if (Mode != GameMode.Online || _game.IsOver || !IsWaitingForOpponent) return null;
 
             _inviteCode = null;
@@ -299,9 +299,9 @@ public sealed class GameSession
     private PlayerRole RoleOfUnsafe(string? token)
     {
         if (string.IsNullOrEmpty(token)) return PlayerRole.None;
-        if (Mode == GameMode.Local) return _white?.Token == token ? PlayerRole.Both : PlayerRole.None;
-        if (_white?.Token == token) return PlayerRole.White;
-        if (_black?.Token == token) return PlayerRole.Black;
+        if (Mode == GameMode.Local) return Secrets.Equal(_white?.Token, token) ? PlayerRole.Both : PlayerRole.None;
+        if (Secrets.Equal(_white?.Token, token)) return PlayerRole.White;
+        if (Secrets.Equal(_black?.Token, token)) return PlayerRole.Black;
         return PlayerRole.None;
     }
 

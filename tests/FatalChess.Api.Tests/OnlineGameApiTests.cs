@@ -21,7 +21,7 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     }
 
     private Task<HttpResponseMessage> Jogar(string id, string token, string uci) =>
-        _client.PostJson($"/api/games/{id}/moves", new MoveRequest(token, uci));
+        _client.PostAs($"/api/games/{id}/moves", token, new MoveRequest(uci));
 
     [Fact]
     public async Task CriarOnline_EscolhendoCor_AguardaAdversario()
@@ -205,7 +205,7 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     {
         var (brancas, pretas) = await CriarEEntrar();
 
-        var state = await (await _client.PostJson($"/api/games/{brancas.GameId}/resign", new TokenRequest(pretas.Token!)))
+        var state = await (await _client.PostAs($"/api/games/{brancas.GameId}/resign", pretas.Token!))
             .Read<GameStateDto>();
 
         Assert.Equal(GameStatus.Resignation, state.Status);
@@ -218,16 +218,16 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
         var (brancas, pretas) = await CriarEEntrar();
         var id = brancas.GameId;
 
-        var proposto = await (await _client.PostJson($"/api/games/{id}/draw/offer", new TokenRequest(brancas.Token!)))
+        var proposto = await (await _client.PostAs($"/api/games/{id}/draw/offer", brancas.Token!))
             .Read<GameStateDto>();
         Assert.Equal(Color.White, proposto.DrawOfferedBy);
         Assert.Equal(GameStatus.InProgress, proposto.Status);
 
         // Quem propôs não pode aceitar a própria proposta.
-        var errado = await _client.PostJson($"/api/games/{id}/draw/accept", new TokenRequest(brancas.Token!));
+        var errado = await _client.PostAs($"/api/games/{id}/draw/accept", brancas.Token!);
         Assert.Equal(ActionError.NoDrawOffer, (await errado.Read<ErrorResponse>()).Error);
 
-        var aceito = await (await _client.PostJson($"/api/games/{id}/draw/accept", new TokenRequest(pretas.Token!)))
+        var aceito = await (await _client.PostAs($"/api/games/{id}/draw/accept", pretas.Token!))
             .Read<GameStateDto>();
         Assert.Equal(GameStatus.DrawAgreement, aceito.Status);
         Assert.Equal(GameResult.Draw, aceito.Result);
@@ -238,9 +238,9 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     {
         var (brancas, pretas) = await CriarEEntrar();
         var id = brancas.GameId;
-        await _client.PostJson($"/api/games/{id}/draw/offer", new TokenRequest(pretas.Token!));
+        await _client.PostAs($"/api/games/{id}/draw/offer", pretas.Token!);
 
-        var recusado = await (await _client.PostJson($"/api/games/{id}/draw/decline", new TokenRequest(brancas.Token!)))
+        var recusado = await (await _client.PostAs($"/api/games/{id}/draw/decline", brancas.Token!))
             .Read<GameStateDto>();
 
         Assert.Null(recusado.DrawOfferedBy);
@@ -252,9 +252,9 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     {
         var (brancas, pretas) = await CriarEEntrar();
         var id = brancas.GameId;
-        await _client.PostJson($"/api/games/{id}/draw/offer", new TokenRequest(brancas.Token!));
+        await _client.PostAs($"/api/games/{id}/draw/offer", brancas.Token!);
 
-        var state = await (await _client.PostJson($"/api/games/{id}/draw/offer", new TokenRequest(pretas.Token!)))
+        var state = await (await _client.PostAs($"/api/games/{id}/draw/offer", pretas.Token!))
             .Read<GameStateDto>();
 
         Assert.Equal(GameStatus.DrawAgreement, state.Status);
@@ -265,7 +265,7 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     {
         var (brancas, pretas) = await CriarEEntrar();
         var id = brancas.GameId;
-        await _client.PostJson($"/api/games/{id}/draw/offer", new TokenRequest(pretas.Token!));
+        await _client.PostAs($"/api/games/{id}/draw/offer", pretas.Token!);
 
         var state = await (await Jogar(id, brancas.Token!, "e2e4")).Read<GameStateDto>();
 
