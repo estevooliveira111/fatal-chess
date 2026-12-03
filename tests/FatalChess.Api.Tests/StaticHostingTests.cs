@@ -15,7 +15,7 @@ public sealed class StaticHostingTests : IClassFixture<WebApplicationFactory<Pro
     public StaticHostingTests(WebApplicationFactory<Program> factory)
     {
         File.WriteAllText(Path.Combine(_webRoot, "index.html"), "<!doctype html><title>Fatal Chess</title><fc-root></fc-root>");
-        File.WriteAllText(Path.Combine(_webRoot, "main-ABC123.js"), "console.log('ok')");
+        File.WriteAllText(Path.Combine(_webRoot, "main-ABCD1234.js"), "console.log('ok')");
         _client = factory.WithWebHostBuilder(b => b.UseWebRoot(_webRoot)).CreateClient();
     }
 
@@ -42,7 +42,7 @@ public sealed class StaticHostingTests : IClassFixture<WebApplicationFactory<Pro
     [Fact]
     public async Task ArquivoComHash_CacheLongo()
     {
-        var response = await _client.GetAsync("/main-ABC123.js", Ct);
+        var response = await _client.GetAsync("/main-ABCD1234.js", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("public, max-age=31536000, immutable", response.Headers.CacheControl?.ToString());
