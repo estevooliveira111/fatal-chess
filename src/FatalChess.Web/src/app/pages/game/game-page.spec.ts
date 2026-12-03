@@ -195,4 +195,22 @@ describe('GamePage', () => {
     const { el } = await render('both');
     expect(el.querySelector('[data-test="connection"]')).toBeNull();
   });
+
+  it('3D ocupa a tela toda e o painel pode ser recolhido', async () => {
+    const { el, fixture } = await render('both', fakeState(), true);
+    expect(el.querySelector('.game.immersive')).not.toBeNull();
+    expect(el.querySelector('fc-board-3d.fill')).not.toBeNull();
+
+    (el.querySelector('[data-test="toggle-panel"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(el.querySelector('.panel.collapsed')).not.toBeNull();
+    expect(el.querySelector('[data-test="status"]')).not.toBeNull();
+  });
+
+  it('2D continua no layout normal, sem botão de recolher', async () => {
+    const { el } = await render('both');
+    expect(el.querySelector('.game.immersive')).toBeNull();
+    expect(el.querySelector('[data-test="toggle-panel"]')).toBeNull();
+  });
 });

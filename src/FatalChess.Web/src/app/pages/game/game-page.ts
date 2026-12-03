@@ -26,6 +26,8 @@ export class GamePage {
 
   protected readonly client = inject(GameClient);
   protected readonly flipped = signal(false);
+  /** No 3D em tela cheia, o painel flutua por cima do tabuleiro e pode ser recolhido. */
+  protected readonly panelOpen = signal(true);
   private readonly prefsStore = inject(PrefsStore);
 
   protected readonly orientation = computed<Color>(() => {

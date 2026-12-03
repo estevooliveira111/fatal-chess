@@ -1,4 +1,4 @@
-import { cameraPosition, easeInOutCubic, pieceHeight, pieceProfile, squareToWorld, worldToSquare } from './geometry';
+import { cameraPosition, easeInOutCubic, verticalFov, pieceHeight, pieceProfile, squareToWorld, worldToSquare } from './geometry';
 import { PieceType } from '../core/models';
 
 describe('geometria do tabuleiro 3D', () => {
@@ -58,5 +58,12 @@ describe('geometria do tabuleiro 3D', () => {
     expect(easeInOutCubic(-1)).toBe(0);
     expect(easeInOutCubic(2)).toBe(1);
     expect(easeInOutCubic(0.25)).toBeLessThan(0.25);
+  });
+
+  it('campo de visão abre em tela em pé para o tabuleiro caber', () => {
+    expect(verticalFov(16 / 9)).toBe(36);
+    expect(verticalFov(1)).toBe(36);
+    expect(verticalFov(0.5)).toBeGreaterThan(60);
+    expect(verticalFov(0.1)).toBe(80);
   });
 });

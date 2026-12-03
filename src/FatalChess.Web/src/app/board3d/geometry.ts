@@ -76,3 +76,11 @@ export function easeInOutCubic(t: number): number {
   const x = Math.min(1, Math.max(0, t));
   return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 }
+
+/** Campo de visão vertical: 36° em telas largas; em telas em pé, mantém ~36° na horizontal. */
+export function verticalFov(aspect: number): number {
+  const base = 36;
+  if (aspect >= 1) return base;
+  const half = (base * Math.PI) / 360;
+  return Math.min(80, (2 * Math.atan(Math.tan(half) / aspect) * 180) / Math.PI);
+}

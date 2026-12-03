@@ -116,3 +116,90 @@ a.button {
   from { opacity: 0.35; }
   to { opacity: 1; }
 }
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+
+  .status { flex: 1; }
+}
+
+.panel-toggle {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  line-height: 1;
+  font-size: 1.2rem;
+}
+
+// ---------- 3D em tela cheia ----------
+.game.immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: #0e0d11;
+
+  .board-column {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  fc-board-3d {
+    position: absolute;
+    inset: 0;
+  }
+
+  .player {
+    position: absolute;
+    left: 1rem;
+    z-index: 2;
+    max-width: calc(100vw - 2rem);
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    background: rgb(14 13 17 / 68%);
+    border: 1px solid rgb(255 255 255 / 8%);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+
+    &.top { top: 1rem; }
+    &.bottom { bottom: 1rem; }
+  }
+
+  .player-clock { margin-left: 0.75rem; }
+
+  .panel {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 3;
+    width: min(22rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    background: rgb(20 18 24 / 72%);
+    border: 1px solid rgb(255 255 255 / 8%);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
+
+    &.collapsed > :not(.panel-head) { display: none; }
+  }
+
+  @media (max-width: 700px) {
+    .player.bottom { bottom: auto; top: 3.9rem; }
+
+    .panel {
+      top: auto;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      max-height: 45dvh;
+      border-radius: 16px 16px 0 0;
+    }
+  }
+}

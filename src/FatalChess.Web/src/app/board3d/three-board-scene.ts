@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { squareName } from '../core/chess';
 import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
-import { cameraPosition, easeInOutCubic, pieceHeight, pieceProfile, squareToWorld } from './geometry';
+import { cameraPosition, easeInOutCubic, verticalFov, pieceHeight, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
   background: 0x0e0d11,
@@ -595,6 +595,8 @@ export class ThreeBoardScene implements BoardScene {
     const height = parent.clientHeight || width;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
+    // Tela em pé (celular): abre o ângulo para o tabuleiro caber na largura.
+    this.camera.fov = verticalFov(this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
 }
