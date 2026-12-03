@@ -4,7 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { squareName } from '../core/chess';
 import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
-import { cameraPosition, easeInOutCubic, verticalFov, pieceHeight, pieceProfile, squareToWorld } from './geometry';
+import { characterParts, CharacterPart, PartMaterial } from './characters';
+import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
   background: 0x0e0d11,
@@ -38,6 +39,14 @@ interface MovingPiece {
   start: number;
 }
 
+type MaterialKey = 'body' | PartMaterial;
+
+interface PiecePart {
+  geometry: THREE.BufferGeometry;
+  material: MaterialKey;
+  blink: boolean;
+}
+
 interface CameraFlight {
   from: THREE.Vector3;
   to: THREE.Vector3;
@@ -59,8 +68,8 @@ export class ThreeBoardScene implements BoardScene {
   private readonly squares = new Map<string, THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>>();
   private readonly pieces = new Map<string, THREE.Object3D>();
   private readonly markers = new THREE.Group();
-  private readonly geometries = new Map<PieceType, THREE.BufferGeometry[]>();
-  private readonly materials: Record<Color, THREE.MeshPhysicalMaterial>;
+  private readonly geometries = new Map<PieceType, PiecePart[]>();
+  private readonly materials: Record<Color, Record<MaterialKey, THREE.Material>>;
   private readonly dotGeometry = new THREE.CircleGeometry(0.17, 40);
   private readonly ringGeometry = new THREE.RingGeometry(0.38, 0.46, 56);
   private readonly markerMaterial = new THREE.MeshBasicMaterial({
@@ -95,22 +104,42 @@ export class ThreeBoardScene implements BoardScene {
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.45;
 
+    // Buxo claro e ébano, os dois com verniz (clearcoat). Detalhes: ouro (brancas) e rubi (pretas).
+    const eye = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, clearcoat: 1 });
+    const pupil = new THREE.MeshPhysicalMaterial({ color: 0x0b0b10, roughness: 0.1, clearcoat: 1 });
+    const mouth = new THREE.MeshStandardMaterial({ color: 0x8e2234, roughness: 0.4 });
+    const cheek = new THREE.MeshStandardMaterial({ color: 0xf08a9a, roughness: 0.6, transparent: true, opacity: 0.8 });
     this.materials = {
-      // Buxo claro e ébano, os dois com verniz (clearcoat).
-      white: new THREE.MeshPhysicalMaterial({
-        color: COLORS.white,
-        roughness: 0.32,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.18,
-        sheen: 0.3,
-        sheenColor: new THREE.Color(0xfff3d6),
-      }),
-      black: new THREE.MeshPhysicalMaterial({
-        color: COLORS.black,
-        roughness: 0.26,
-        clearcoat: 1,
-        clearcoatRoughness: 0.06,
-      }),
+      white: {
+        body: new THREE.MeshPhysicalMaterial({
+          color: COLORS.white,
+          roughness: 0.32,
+          clearcoat: 0.7,
+          clearcoatRoughness: 0.18,
+          sheen: 0.3,
+          sheenColor: new THREE.Color(0xfff3d6),
+        }),
+        accent: new THREE.MeshPhysicalMaterial({ color: 0xd9a93f, metalness: 1, roughness: 0.28, clearcoat: 0.5 }),
+        hair: new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.7 }),
+        eye,
+        pupil,
+        mouth,
+        cheek,
+      },
+      black: {
+        body: new THREE.MeshPhysicalMaterial({
+          color: COLORS.black,
+          roughness: 0.26,
+          clearcoat: 1,
+          clearcoatRoughness: 0.06,
+        }),
+        accent: new THREE.MeshPhysicalMaterial({ color: 0xb3263a, metalness: 0.6, roughness: 0.25, clearcoat: 1 }),
+        hair: new THREE.MeshStandardMaterial({ color: 0xc9c9d2, roughness: 0.6 }),
+        eye,
+        pupil,
+        mouth: new THREE.MeshStandardMaterial({ color: 0xd8475a, roughness: 0.4 }),
+        cheek,
+      },
     };
 
     this.addLights();
@@ -229,9 +258,10 @@ export class ThreeBoardScene implements BoardScene {
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.controls.removeEventListener('start', this.cancelFlight);
     this.controls.dispose();
-    for (const list of this.geometries.values()) list.forEach((g) => g.dispose());
+    for (const list of this.geometries.values()) list.forEach((part) => part.geometry.dispose());
     [this.dotGeometry, this.ringGeometry].forEach((g) => g.dispose());
-    [this.markerMaterial, this.materials.white, this.materials.black].forEach((m) => m.dispose());
+    this.markerMaterial.dispose();
+    for (const set of Object.values(this.materials)) Object.values(set).forEach((m) => m.dispose());
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();
@@ -449,46 +479,34 @@ export class ThreeBoardScene implements BoardScene {
 
   private createPiece(piece: Piece): THREE.Object3D {
     const group = new THREE.Group();
-    for (const geometry of this.pieceGeometries(piece.type)) {
-      const mesh = new THREE.Mesh(geometry, this.materials[piece.color]);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+    const blinkers: THREE.Object3D[] = [];
+    for (const part of this.pieceParts(piece.type)) {
+      const mesh = new THREE.Mesh(part.geometry, this.materials[piece.color][part.material]);
+      mesh.castShadow = part.material === 'body' || part.material === 'accent' || part.material === 'hair';
+      mesh.receiveShadow = part.material === 'body';
+      const offset = part.geometry.userData['offset'] as [number, number, number] | undefined;
+      if (offset) mesh.position.set(...offset);
+      if (part.blink) blinkers.push(mesh);
       group.add(mesh);
     }
-    // Cavalos de perfil: cada jogador vê a silhueta do seu, como num tabuleiro de verdade.
-    if (piece.type === 'knight') group.rotation.y = piece.color === 'white' ? 0 : Math.PI;
     group.scale.setScalar(PIECE_SCALE);
     group.userData['key'] = pieceKey(piece);
+    group.userData['blinkers'] = blinkers;
+    // Cada personagem pisca no seu próprio ritmo.
+    group.userData['blinkSeed'] = Math.random() * 10000;
+    group.userData['blinkPeriod'] = 2800 + Math.random() * 3200;
+    // Cavalos de perfil, olhando para lados opostos (brancas para a esquerda, pretas para a direita).
+    group.userData['yawOffset'] = piece.type === 'knight' && piece.color === 'black' ? Math.PI : 0;
     return group;
   }
 
-  private pieceGeometries(type: PieceType): THREE.BufferGeometry[] {
+  private pieceParts(type: PieceType): PiecePart[] {
     const cached = this.geometries.get(type);
     if (cached) return cached;
 
     const points = pieceProfile(type).map(([r, y]) => new THREE.Vector2(r, y));
-    const list: THREE.BufferGeometry[] = [new THREE.LatheGeometry(points, 64)];
-    const top = pieceHeight(type);
+    const list: PiecePart[] = [{ geometry: new THREE.LatheGeometry(points, 64), material: 'body', blink: false }];
 
-    if (type === 'king') {
-      const vertical = new THREE.BoxGeometry(0.065, 0.24, 0.065);
-      vertical.translate(0, top + 0.11, 0);
-      const horizontal = new THREE.BoxGeometry(0.2, 0.065, 0.065);
-      horizontal.translate(0, top + 0.14, 0);
-      list.push(vertical, horizontal);
-    }
-    if (type === 'queen') {
-      // Coroa: oito pontas em volta e uma bola no topo.
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const point = new THREE.SphereGeometry(0.035, 12, 8);
-        point.translate(Math.cos(angle) * 0.2, 1.035, Math.sin(angle) * 0.2);
-        list.push(point);
-      }
-      const crown = new THREE.SphereGeometry(0.06, 20, 14);
-      crown.translate(0, top + 0.035, 0);
-      list.push(crown);
-    }
     if (type === 'rook') {
       // Ameias: seis dentes em volta do topo.
       for (let i = 0; i < 6; i++) {
@@ -496,10 +514,14 @@ export class ThreeBoardScene implements BoardScene {
         const merlon = new THREE.BoxGeometry(0.07, 0.08, 0.1);
         merlon.rotateY(-angle);
         merlon.translate(Math.cos(angle) * 0.225, 0.84, Math.sin(angle) * 0.225);
-        list.push(merlon);
+        list.push({ geometry: merlon, material: 'body', blink: false });
       }
     }
-    if (type === 'knight') list.push(knightHead());
+    if (type === 'knight') list.push({ geometry: knightHead(), material: 'body', blink: false });
+
+    for (const part of characterParts(type)) {
+      list.push({ geometry: partGeometry(part), material: part.material, blink: !!part.blink });
+    }
 
     this.geometries.set(type, list);
     return list;
@@ -565,12 +587,24 @@ export class ThreeBoardScene implements BoardScene {
       });
     }
 
-    // A peça selecionada sobe um pouco; as outras voltam para a casa.
     for (const [square, mesh] of this.pieces) {
+      // Os personagens viram o rosto para quem está olhando o tabuleiro.
+      const yaw =
+        Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z) +
+        (mesh.userData['yawOffset'] as number);
+      mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * 0.12;
+
+      // Piscar: os olhos fecham por ~120 ms de tempos em tempos.
+      const period = mesh.userData['blinkPeriod'] as number;
+      const closed = (time + (mesh.userData['blinkSeed'] as number)) % period < 120;
+      for (const eye of mesh.userData['blinkers'] as THREE.Object3D[]) eye.scale.y = closed ? 0.12 : 1;
+
+      // A peça selecionada sobe um pouco e "pula" de leve; as outras voltam para a casa.
       if (animating.has(mesh)) continue;
-      const goal = SQUARE_TOP + (square === this.highlights.selected ? SELECTED_LIFT : 0);
+      const selected = square === this.highlights.selected;
+      const goal = SQUARE_TOP + (selected ? SELECTED_LIFT + Math.abs(Math.sin(time / 180)) * 0.05 : 0);
       const dy = goal - mesh.position.y;
-      mesh.position.y = Math.abs(dy) < 0.001 ? goal : mesh.position.y + dy * 0.2;
+      mesh.position.y = Math.abs(dy) < 0.001 ? goal : mesh.position.y + dy * 0.25;
     }
 
     // Marcadores de destino "respiram" de leve.
@@ -666,5 +700,41 @@ function knightHead(): THREE.BufferGeometry {
   });
   geometry.translate(0, 0.26, -0.09);
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Diferença de ângulo pelo caminho mais curto (para virar sem dar a volta inteira). */
+function shortestAngle(from: number, to: number): number {
+  const diff = (to - from) % (Math.PI * 2);
+  if (diff > Math.PI) return diff - Math.PI * 2;
+  if (diff < -Math.PI) return diff + Math.PI * 2;
+  return diff;
+}
+
+function partGeometry(part: CharacterPart): THREE.BufferGeometry {
+  const { shape } = part;
+  let geometry: THREE.BufferGeometry;
+  switch (shape.kind) {
+    case 'sphere':
+      geometry = new THREE.SphereGeometry(shape.radius, 20, 14);
+      if (shape.scale) geometry.scale(...shape.scale);
+      break;
+    case 'box':
+      geometry = new THREE.BoxGeometry(...shape.size);
+      break;
+    case 'torus':
+      geometry = new THREE.TorusGeometry(shape.radius, shape.tube, 10, 32, shape.arc ?? Math.PI * 2);
+      break;
+  }
+  if (part.rotation) {
+    const [x, y, z] = part.rotation;
+    geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z)));
+  }
+  if (part.blink) {
+    // Pisca em torno do centro do olho: deixa a geometria centrada e posiciona pela malha.
+    geometry.userData['offset'] = part.position;
+  } else {
+    geometry.translate(...part.position);
+  }
   return geometry;
 }

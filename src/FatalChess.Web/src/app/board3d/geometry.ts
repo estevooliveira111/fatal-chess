@@ -84,3 +84,19 @@ export function verticalFov(aspect: number): number {
   const half = (base * Math.PI) / 360;
   return Math.min(80, (2 * Math.atan(Math.tan(half) / aspect) * 180) / Math.PI);
 }
+
+/** Raio do corpo da peça numa altura y (o maior, se o perfil passar duas vezes por ali). */
+export function radiusAt(type: PieceType, y: number): number {
+  const profile = pieceProfile(type);
+  let radius = 0;
+  for (let i = 1; i < profile.length; i++) {
+    const [r0, y0] = profile[i - 1];
+    const [r1, y1] = profile[i];
+    const low = Math.min(y0, y1);
+    const high = Math.max(y0, y1);
+    if (y < low || y > high) continue;
+    const r = high === low ? Math.max(r0, r1) : r0 + ((r1 - r0) * (y - y0)) / (y1 - y0);
+    radius = Math.max(radius, r);
+  }
+  return radius;
+}
