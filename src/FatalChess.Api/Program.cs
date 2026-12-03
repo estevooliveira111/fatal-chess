@@ -86,6 +86,12 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "no-referrer";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // Estado da partida, PGN e tempo real nunca ficam em cache (navegador, proxy ou service worker).
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/hubs"))
+    {
+        headers.CacheControl = "no-store";
+        headers.Pragma = "no-cache";
+    }
     await next();
 });
 

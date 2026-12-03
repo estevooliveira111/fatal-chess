@@ -74,6 +74,15 @@ public class WebAppTests
         Assert.Contains("!/api/**", navegacao);
         Assert.Contains("!/hubs/**", navegacao);
         Assert.Contains("!/health", navegacao);
+
+        // Nenhum grupo de arquivos do service worker pega /api ou /hubs.
+        var arquivos = ngsw.RootElement.GetProperty("assetGroups").EnumerateArray()
+            .SelectMany(g => g.GetProperty("resources").TryGetProperty("files", out var f) ? f.EnumerateArray() : Enumerable.Empty<JsonElement>())
+            .Concat(ngsw.RootElement.GetProperty("assetGroups").EnumerateArray()
+                .SelectMany(g => g.GetProperty("resources").TryGetProperty("urls", out var u) ? u.EnumerateArray() : Enumerable.Empty<JsonElement>()))
+            .Select(e => e.GetString()!)
+            .ToList();
+        Assert.DoesNotContain(arquivos, a => a.StartsWith("/api") || a.StartsWith("/hubs") || a == "/**");
     }
 
     [Fact]
