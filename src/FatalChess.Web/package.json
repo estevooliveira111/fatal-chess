@@ -41,8 +41,8 @@
     "@angular/cli": "^21.1.2",
     "@angular/compiler-cli": "^21.1.0",
     "@types/three": "^0.181.0",
-    "jsdom": "^27.1.0",
+    "jsdom": "^31.0.1",
     "typescript": "~5.9.2",
-    "vitest": "^4.0.8"
+    "vitest": "^5.1.2"
   }
 }
