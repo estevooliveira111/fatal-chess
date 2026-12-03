@@ -62,4 +62,15 @@ public class DeployConfigTests
         Assert.DoesNotContain("postgres", compose, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("volumes", compose);
     }
+
+    [Fact]
+    public void Dependabot_CobreNpmNugetEDocker()
+    {
+        var config = Ler(".github/dependabot.yml");
+
+        Assert.Contains("package-ecosystem: npm", config);
+        Assert.Contains("directory: /src/FatalChess.Web", config);
+        Assert.Contains("package-ecosystem: nuget", config);
+        Assert.Contains("package-ecosystem: docker", config);
+    }
 }
