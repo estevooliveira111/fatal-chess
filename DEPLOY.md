@@ -12,7 +12,9 @@ docker compose up --build         # opcional: roda a imagem de produção em htt
 
 ## 2. Railway
 1. Novo projeto → *Deploy from GitHub repo* → este repositório (branch `main`).
-2. O Railway lê o `railway.json`: build pelo `Dockerfile`, **1 réplica**, healthcheck em `/health`.
+2. Em *Settings*, configure no painel (o "Config as Code" do Railway foi descontinuado para serviços
+   novos, então o `railway.json` fica só como referência): branch de produção, builder **Dockerfile**
+   (`/Dockerfile`), **1 réplica**, **Serverless desligado**, healthcheck em `/health`.
 3. **Não** adicione banco, volume nem réplicas extras (o estado é em memória; 2 instâncias quebram as partidas).
 4. Variáveis: nenhuma obrigatória. Opcionais:
    - `GameExpiration__WaitingForOpponent`, `GameExpiration__Inactive`, `GameExpiration__AfterFinished` (ex.: `00:10:00`)
