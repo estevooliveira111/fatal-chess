@@ -19,6 +19,8 @@ const COLORS = {
 };
 
 const SQUARE_TOP = 0.05;
+/** Peças um pouco menores que a casa, para não encostarem umas nas outras. */
+const PIECE_SCALE = 0.86;
 const MOVE_MS = 260;
 const CLICK_TOLERANCE_PX = 6;
 
@@ -33,7 +35,7 @@ interface MovingPiece {
 export class ThreeBoardScene implements BoardScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
   private readonly controls: OrbitControls;
   private readonly raycaster = new THREE.Raycaster();
   private readonly resizeObserver: ResizeObserver;
@@ -267,8 +269,9 @@ export class ThreeBoardScene implements BoardScene {
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-    // Cavalos olham para o lado do adversário.
+    // Cavalos de perfil: cada jogador vê a silhueta do seu, como num tabuleiro de verdade.
     if (piece.type === 'knight') group.rotation.y = piece.color === 'white' ? 0 : Math.PI;
+    group.scale.setScalar(PIECE_SCALE);
     group.userData['key'] = pieceKey(piece);
     return group;
   }
@@ -378,7 +381,7 @@ function findSquare(object: THREE.Object3D | null): string | null {
   return null;
 }
 
-/** Cabeça do cavalo: silhueta extrudada, virada para a frente (−Z para as brancas). */
+/** Cabeça do cavalo: silhueta extrudada, de perfil para quem joga (focinho para −X). */
 function knightHead(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(-0.17, 0);
@@ -401,9 +404,6 @@ function knightHead(): THREE.BufferGeometry {
     bevelSize: 0.03,
     bevelSegments: 3,
   });
-  geometry.translate(0, 0, -0.1);
-  // Focinho (x negativo) apontando para −Z: gira 90° em Y.
-  geometry.rotateY(-Math.PI / 2);
-  geometry.translate(0, 0.28, 0);
+  geometry.translate(0, 0.28, -0.1);
   return geometry;
 }

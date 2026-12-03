@@ -23,7 +23,7 @@ export function worldToSquare(x: number, z: number): string | null {
 
 /** Câmera atrás das peças de quem está "embaixo", olhando o tabuleiro de cima em ângulo. */
 export function cameraPosition(orientation: Color): { x: number; y: number; z: number } {
-  return { x: 0, y: 9.5, z: orientation === 'white' ? 8.5 : -8.5 };
+  return { x: 0, y: 11.5, z: orientation === 'white' ? 9.5 : -9.5 };
 }
 
 /**
