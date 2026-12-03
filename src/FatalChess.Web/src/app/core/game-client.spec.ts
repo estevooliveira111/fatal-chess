@@ -103,6 +103,19 @@ describe('GameClient', () => {
     expect(seats.getSeat('g1')).toBeNull();
   });
 
+  it('muitas tentativas (429) mostra a mensagem e não apaga o token', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'white' });
+    api['getGame'].mockRejectedValue(
+      new HttpErrorResponse({ status: 429, error: { error: 'tooManyAttempts', message: 'Muitas tentativas erradas. Espere alguns minutos.' } }),
+    );
+
+    await client.load('g1');
+
+    expect(client.error()).toBe('Muitas tentativas erradas. Espere alguns minutos.');
+    expect(client.notFound()).toBe(false);
+    expect(seats.getSeat('g1')).toEqual({ token: 't', role: 'white' });
+  });
+
   it('conecta no hub depois de carregar', async () => {
     seats.saveSeat('g1', { token: 't', role: 'white' });
     await client.load('g1');

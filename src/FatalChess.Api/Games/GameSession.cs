@@ -288,7 +288,8 @@ public sealed class GameSession
     private ActionError CheckCanAct(string? token, bool requireTurn)
     {
         var role = RoleOfUnsafe(token);
-        if (role == PlayerRole.None) return ActionError.NotAPlayer;
+        // Token errado responde igual a partida inexistente: não revela que o id existe.
+        if (role == PlayerRole.None) return ActionError.GameNotFound;
         if (_game.IsOver) return ActionError.GameOver;
         if (IsWaitingForOpponent) return ActionError.WaitingForOpponent;
         if (requireTurn && role != PlayerRole.Both && ColorOf(role) != _game.Current.SideToMove)

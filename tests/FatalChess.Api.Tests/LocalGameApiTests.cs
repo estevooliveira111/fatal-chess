@@ -75,13 +75,13 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     }
 
     [Fact]
-    public async Task TokenErrado_403()
+    public async Task TokenErrado_404_IgualPartidaInexistente()
     {
         var created = await CriarLocal();
 
         var response = await _client.PostAs($"/api/games/{created.GameId}/moves", "token-falso", new MoveRequest("e2e4"));
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

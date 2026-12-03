@@ -46,8 +46,8 @@ public sealed class TokenHeaderTests : IClassFixture<WebApplicationFactory<Progr
         var response = await _client.PostAsJsonAsync($"/api/games/{brancas.GameId}/moves",
             new { token = brancas.Token, uci = "e2e4" }, TestJson.Options, Ct);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(ActionError.NotAPlayer, (await response.Read<ErrorResponse>()).Error);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(ActionError.GameNotFound, (await response.Read<ErrorResponse>()).Error);
     }
 
     [Fact]

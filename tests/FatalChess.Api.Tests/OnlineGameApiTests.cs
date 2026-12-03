@@ -273,12 +273,12 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     }
 
     [Fact]
-    public async Task Espectador_NaoPodeJogar()
+    public async Task QuemNaoEJogador_NaoPodeJogar_404()
     {
         var (brancas, _) = await CriarEEntrar();
 
         var response = await Jogar(brancas.GameId, "qualquer", "e2e4");
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }

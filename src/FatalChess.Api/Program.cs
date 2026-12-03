@@ -42,6 +42,7 @@ builder.Services.AddSignalR(options =>
 }).AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<GameService>();
+builder.Services.AddSingleton<FailedAttempts>();
 builder.Services.Configure<GameExpirationOptions>(builder.Configuration.GetSection(GameExpirationOptions.Section));
 builder.Services.AddSingleton<GameCleanupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GameCleanupService>());

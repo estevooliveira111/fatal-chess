@@ -41,6 +41,7 @@ public enum ActionError
     InvalidRequest,
     ServerFull,
     InvalidInvite,
+    TooManyAttempts,
 }
 
 public static class ActionErrorMessages
@@ -57,6 +58,7 @@ public static class ActionErrorMessages
         ActionError.InvalidRequest => "Requisição inválida.",
         ActionError.ServerFull => "Servidor cheio no momento. Tente de novo em alguns minutos.",
         ActionError.InvalidInvite => "Convite inválido ou já usado.",
+        ActionError.TooManyAttempts => "Muitas tentativas erradas. Espere alguns minutos.",
         _ => "",
     };
 }

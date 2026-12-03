@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http.HttpResults;
+
 namespace FatalChess.Api.Games;
 
 public static class GameEndpoints
@@ -20,36 +22,40 @@ public static class GameEndpoints
                 : Results.Created($"/api/games/{response.GameId}", response);
         }).RequireRateLimiting(CreateGamePolicy);
 
+        // Rotas que recebem id/token/convite: IP com erros demais leva 429 (contra quem tenta adivinhar).
+        var guarded = games.MapGroup("/").AddEndpointFilter<GuessingGuard>();
+
         // Partida privada: estado e PGN só com o token do jogador (Authorization: Bearer <token>).
-        games.MapGet("/{id}", (string id, HttpContext http, GameService service) =>
+        guarded.MapGet("/{id}", (string id, HttpContext http, GameService service) =>
             service.GetState(id, BearerToken(http)) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
 
-        games.MapGet("/{id}/pgn", (string id, HttpContext http, GameService service) =>
+        guarded.MapGet("/{id}/pgn", (string id, HttpContext http, GameService service) =>
             service.GetPgn(id, BearerToken(http)) is { } pgn
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")
                 : Error(ActionError.GameNotFound));
 
         // Ações: o token vem só do cabeçalho Authorization (nunca do corpo nem da URL).
-        games.MapPost("/{id}/moves", async (string id, MoveRequest request, HttpContext http, GameService service) =>
+        guarded.MapPost("/{id}/moves", async (string id, MoveRequest request, HttpContext http, GameService service) =>
             ToResult(await service.MoveAsync(id, BearerToken(http) ?? "", request.Uci)));
 
-        games.MapPost("/{id}/resign", async (string id, HttpContext http, GameService service) =>
+        guarded.MapPost("/{id}/resign", async (string id, HttpContext http, GameService service) =>
             ToResult(await service.ResignAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/offer", async (string id, HttpContext http, GameService service) =>
+        guarded.MapPost("/{id}/draw/offer", async (string id, HttpContext http, GameService service) =>
             ToResult(await service.OfferDrawAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/accept", async (string id, HttpContext http, GameService service) =>
+        guarded.MapPost("/{id}/draw/accept", async (string id, HttpContext http, GameService service) =>
             ToResult(await service.AcceptDrawAsync(id, BearerToken(http) ?? "")));
 
-        games.MapPost("/{id}/draw/decline", async (string id, HttpContext http, GameService service) =>
+        guarded.MapPost("/{id}/draw/decline", async (string id, HttpContext http, GameService service) =>
             ToResult(await service.DeclineDrawAsync(id, BearerToken(http) ?? "")));
 
         // Convite secreto de uso único: o id da partida sozinho não deixa ninguém entrar.
         app.MapPost("/api/invites/{code}/join", async (string code, JoinRequest request, GameService service) =>
             await service.JoinByInviteAsync(code, request) is { } response
                 ? Results.Ok(response)
-                : Error(ActionError.InvalidInvite));
+                : Error(ActionError.InvalidInvite))
+            .AddEndpointFilter<GuessingGuard>();
 
         return app;
     }
@@ -65,9 +71,9 @@ public static class GameEndpoints
     }
 
     private static IResult ToResult((GameStateDto? State, ActionError Error) outcome) =>
-        outcome.Error == ActionError.None ? Results.Ok(outcome.State) : Error(outcome.Error);
+        outcome.Error == ActionError.None ? TypedResults.Ok(outcome.State) : Error(outcome.Error);
 
-    public static IResult Error(ActionError error)
+    public static JsonHttpResult<ErrorResponse> Error(ActionError error)
     {
         var status = error switch
         {
@@ -75,8 +81,9 @@ public static class GameEndpoints
             ActionError.NotAPlayer => StatusCodes.Status403Forbidden,
             ActionError.IllegalMove or ActionError.InvalidRequest => StatusCodes.Status400BadRequest,
             ActionError.ServerFull => StatusCodes.Status503ServiceUnavailable,
+            ActionError.TooManyAttempts => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status409Conflict,
         };
-        return Results.Json(new ErrorResponse(error, error.Message()), statusCode: status);
+        return TypedResults.Json(new ErrorResponse(error, error.Message()), statusCode: status);
     }
 }
