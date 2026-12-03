@@ -21,9 +21,9 @@ export function worldToSquare(x: number, z: number): string | null {
   return String.fromCharCode(97 + file) + (rank + 1);
 }
 
-/** Câmera atrás das peças de quem está "embaixo", olhando o tabuleiro de cima em ângulo. */
+/** Câmera atrás das peças de quem está "embaixo", mais baixa para ver o rosto dos personagens. */
 export function cameraPosition(orientation: Color): { x: number; y: number; z: number } {
-  return { x: 0, y: 11.5, z: orientation === 'white' ? 9.5 : -9.5 };
+  return { x: 0, y: 8.2, z: orientation === 'white' ? 11.2 : -11.2 };
 }
 
 /**

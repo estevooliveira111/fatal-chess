@@ -77,8 +77,8 @@ export function characterParts(type: PieceType): CharacterPart[] {
     // Soldadinho: olhos grandes, sorriso e capacete com aba.
     case 'pawn':
       return [
-        ...eyes(type, 0.61, 0.045, 0.03),
-        smile(type, 0.555, 0.028),
+        ...eyes(type, 0.615, 0.054, 0.043),
+        smile(type, 0.55, 0.036),
         { shape: { kind: 'torus', radius: 0.118, tube: 0.016 }, material: 'accent', position: [0, 0.655, 0], rotation: [Math.PI / 2, 0, 0] },
         { shape: { kind: 'sphere', radius: 0.02 }, material: 'accent', position: [0, 0.74, 0] },
       ];
@@ -86,8 +86,8 @@ export function characterParts(type: PieceType): CharacterPart[] {
     // Torre: guardião bravo, sobrancelhas franzidas e boca reta.
     case 'rook':
       return [
-        ...eyes(type, 0.71, 0.085, 0.042),
-        ...brows(type, 0.77, 0.085, -0.35, 0.09),
+        ...eyes(type, 0.71, 0.095, 0.056),
+        ...brows(type, 0.785, 0.095, -0.35, 0.1),
         { shape: { kind: 'box', size: [0.11, 0.018, 0.02] }, material: 'mouth', position: [0, 0.655, surfaceZ(type, 0, 0.655, 0.002)] },
         // Portão dourado na base do corpo.
         { shape: { kind: 'box', size: [0.08, 0.1, 0.02] }, material: 'accent', position: [0, 0.3, surfaceZ(type, 0, 0.3, 0.004)] },
@@ -96,24 +96,24 @@ export function characterParts(type: PieceType): CharacterPart[] {
     // Bispo: sábio de óculos redondos.
     case 'bishop':
       return [
-        ...eyes(type, 0.84, 0.055, 0.032),
+        ...eyes(type, 0.84, 0.062, 0.042),
         ...[-1, 1].map((side) => ({
-          shape: { kind: 'torus', radius: 0.044, tube: 0.007 } as PartShape,
+          shape: { kind: 'torus', radius: 0.056, tube: 0.008 } as PartShape,
           material: 'accent' as const,
-          position: [side * 0.055, 0.84, surfaceZ(type, side * 0.055, 0.84, -0.012)] as [number, number, number],
+          position: [side * 0.062, 0.84, surfaceZ(type, side * 0.062, 0.84, -0.014)] as [number, number, number],
         })),
         { shape: { kind: 'box', size: [0.03, 0.008, 0.01] }, material: 'accent', position: [0, 0.845, surfaceZ(type, 0, 0.845, -0.014)] },
-        smile(type, 0.775, 0.03),
+        smile(type, 0.77, 0.038),
         { shape: { kind: 'sphere', radius: 0.03 }, material: 'accent', position: [0, 1.085, 0] },
       ];
 
     // Dama: cílios, bochechas rosadas, batom e coroa de joias.
     case 'queen':
       return [
-        ...eyes(type, 0.935, 0.062, 0.034),
-        ...brows(type, 0.98, 0.066, 0.25, 0.05),
+        ...eyes(type, 0.935, 0.068, 0.046),
+        ...brows(type, 0.995, 0.07, 0.25, 0.06),
         ...cheeks(type, 0.895, 0.1),
-        smile(type, 0.872, 0.03),
+        smile(type, 0.868, 0.036),
         ...Array.from({ length: 8 }, (_, i): CharacterPart => {
           const angle = (i / 8) * Math.PI * 2;
           return { shape: { kind: 'sphere', radius: 0.036 }, material: 'accent', position: [Math.cos(angle) * 0.2, 1.035, Math.sin(angle) * 0.2] };
@@ -124,8 +124,8 @@ export function characterParts(type: PieceType): CharacterPart[] {
     // Rei: bigode e barba, olhar sério e coroa com cruz.
     case 'king':
       return [
-        ...eyes(type, 1.065, 0.066, 0.034),
-        ...brows(type, 1.11, 0.068, -0.15, 0.06),
+        ...eyes(type, 1.065, 0.072, 0.046),
+        ...brows(type, 1.125, 0.074, -0.15, 0.07),
         ...[-1, 1].map((side) => ({
           shape: { kind: 'sphere', radius: 0.045, scale: [1.3, 0.45, 0.6] } as PartShape,
           material: 'hair' as const,
@@ -143,8 +143,8 @@ export function characterParts(type: PieceType): CharacterPart[] {
       const parts: CharacterPart[] = [];
       for (const side of [-1, 1]) {
         parts.push(
-          { shape: { kind: 'sphere', radius: 0.04, scale: [1, 1.1, 0.6] }, material: 'eye', position: [-0.11, 0.75, side * 0.135], blink: true },
-          { shape: { kind: 'sphere', radius: 0.022 }, material: 'pupil', position: [-0.125, 0.745, side * 0.158], blink: true },
+          { shape: { kind: 'sphere', radius: 0.052, scale: [1, 1.1, 0.6] }, material: 'eye', position: [-0.11, 0.75, side * 0.135], blink: true },
+          { shape: { kind: 'sphere', radius: 0.029 }, material: 'pupil', position: [-0.125, 0.745, side * 0.162], blink: true },
           { shape: { kind: 'sphere', radius: 0.018 }, material: 'pupil', position: [-0.33, 0.56, side * 0.06] },
         );
       }

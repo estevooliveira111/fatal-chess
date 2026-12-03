@@ -375,7 +375,7 @@ export class ThreeBoardScene implements BoardScene {
     this.scene.add(frame);
 
     // Casas: madeira de verdade (veios), com variações para não parecer repetida.
-    const grains = [1, 2, 3, 4].map((seed) => this.woodTexture(seed, 0.82));
+    const grains = [1, 2, 3, 4].map((seed) => this.woodTexture(seed, 0.9));
     const geometry = new THREE.BoxGeometry(1, 0.1, 1);
     for (let index = 0; index < 64; index++) {
       const name = squareName(index);
@@ -404,9 +404,9 @@ export class ThreeBoardScene implements BoardScene {
     const waves = Array.from({ length: 4 }, () => ({
       freq: 0.01 + random() * 0.03,
       phase: random() * Math.PI * 2,
-      amp: 4 + random() * 10,
+      amp: 1.5 + random() * 4,
     }));
-    const rings = 0.12 + random() * 0.08;
+    const rings = 0.08 + random() * 0.05;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         let offset = 0;
