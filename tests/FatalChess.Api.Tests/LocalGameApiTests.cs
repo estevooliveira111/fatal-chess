@@ -32,7 +32,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
     {
         var created = await CriarLocal();
 
-        var state = await (await _client.GetAsync($"/api/games/{created.GameId}", TestContext.Current.CancellationToken))
+        var state = await (await _client.GetAs($"/api/games/{created.GameId}", created.Token))
             .Read<GameStateDto>();
 
         Assert.Equal(created.GameId, state.Id);
@@ -91,7 +91,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
         foreach (var uci in new[] { "e2e4", "d7d5", "e4d5" })
             await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, uci));
 
-        var state = (await _client.GetAsync($"/api/games/{created.GameId}", TestContext.Current.CancellationToken))
+        var state = (await _client.GetAs($"/api/games/{created.GameId}", created.Token))
             .Read<GameStateDto>();
 
         Assert.Equal(PieceType.Pawn, (await state).LastMove?.Captured);
@@ -146,7 +146,7 @@ public class LocalGameApiTests(WebApplicationFactory<Program> factory) : IClassF
         var created = await CriarLocal();
         await _client.PostJson($"/api/games/{created.GameId}/moves", new MoveRequest(created.Token!, "e2e4"));
 
-        var response = await _client.GetAsync($"/api/games/{created.GameId}/pgn", TestContext.Current.CancellationToken);
+        var response = await _client.GetAs($"/api/games/{created.GameId}/pgn", created.Token);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/x-chess-pgn", response.Content.Headers.ContentType?.MediaType);

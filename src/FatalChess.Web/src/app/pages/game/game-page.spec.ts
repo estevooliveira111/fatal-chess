@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -106,6 +107,15 @@ describe('GamePage', () => {
     expect(invite.value).toBe(`${location.origin}/game/g1`);
   });
 
+  it('visitante sem token não vê o tabuleiro, só o formulário de entrar', async () => {
+    const { el, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
+    expect(el.querySelector('[data-test="join"]')).not.toBeNull();
+    expect(el.querySelector('fc-board')).toBeNull();
+    expect(el.querySelector('fc-board-3d')).toBeNull();
+    expect(el.querySelector('[data-test="status"]')).toBeNull();
+    expect(api.getGame).not.toHaveBeenCalled();
+  });
+
   it('visitante entra pelo link com apelido', async () => {
     const { el, fixture, api } = await render(null, fakeState({ mode: 'online', waitingForOpponent: true }));
     const form = el.querySelector('[data-test="join"]') as HTMLFormElement;
@@ -129,9 +139,10 @@ describe('GamePage', () => {
 
   it('partida terminada mostra o botão Baixar PGN', async () => {
     const { el } = await render('both', fakeState({ status: 'checkmate', result: 'whiteWins' }));
-    const link = el.querySelector('[data-test="download-pgn"]') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/api/games/g1/pgn');
-    expect(link.hasAttribute('download')).toBe(true);
+    const button = el.querySelector('[data-test="download-pgn"]') as HTMLButtonElement;
+    expect(button.tagName).toBe('BUTTON');
+    // Sem link público: o PGN só sai com o token do jogador.
+    expect(el.querySelector('a[href*="/pgn"]')).toBeNull();
   });
 
   it('partida em andamento não mostra Baixar PGN', async () => {
@@ -139,10 +150,13 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="download-pgn"]')).toBeNull();
   });
 
-  it('espectador de partida online cheia vê o aviso e a contagem', async () => {
-    const { el } = await render(null, fakeState({ mode: 'online', spectators: 2 }));
-    expect(el.querySelector('[data-test="spectating"]')?.textContent).toContain('Você está assistindo');
-    expect(el.querySelector('[data-test="spectators"]')?.textContent).toContain('2 pessoas assistindo');
+  it('visitante de partida cheia vê "Partida não encontrada"', async () => {
+    const { el, fixture, api } = await render(null, fakeState({ mode: 'online' }));
+    api.joinGame.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    (el.querySelector('[data-test="join"]') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(el.textContent).toContain('Partida não encontrada');
     expect(el.querySelector('[data-test="join"]')).toBeNull();
   });
 
@@ -178,11 +192,6 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="toggle-view"]')).toBeNull();
   });
 
-  it('espectador não vê botões de jogador', async () => {
-    const { el } = await render(null);
-    expect(el.querySelector('[data-test="resign"]')).toBeNull();
-    expect(el.querySelector('[data-test="flip"]')).not.toBeNull();
-  });
 
   it('partida online sem tempo real mostra o status e o botão Reconectar', async () => {
     const { el } = await render('white', fakeState({ mode: 'online' }));

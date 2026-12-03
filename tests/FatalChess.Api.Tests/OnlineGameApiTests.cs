@@ -52,15 +52,61 @@ public class OnlineGameApiTests(WebApplicationFactory<Program> factory) : IClass
     }
 
     [Fact]
-    public async Task TerceiroVisitante_EEspectador()
+    public async Task TerceiroVisitante_PartidaCheia_NaoEntraENaoVe()
     {
         var (brancas, _) = await CriarEEntrar();
 
-        var terceiro = await (await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Carla")))
-            .Read<JoinResponse>();
+        var terceiro = await _client.PostJson($"/api/games/{brancas.GameId}/join", new JoinRequest("Carla"));
 
-        Assert.Equal(PlayerRole.Spectator, terceiro.Role);
-        Assert.Null(terceiro.Token);
+        Assert.Equal(HttpStatusCode.NotFound, terceiro.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("token-errado")]
+    public async Task SemTokenDeJogador_EstadoEPgnRespondem404(string? token)
+    {
+        var (brancas, _) = await CriarEEntrar();
+
+        var estado = await _client.GetAs($"/api/games/{brancas.GameId}", token);
+        var pgn = await _client.GetAs($"/api/games/{brancas.GameId}/pgn", token);
+
+        Assert.Equal(HttpStatusCode.NotFound, estado.StatusCode);
+        Assert.Equal(ActionError.GameNotFound, (await estado.Read<ErrorResponse>()).Error);
+        Assert.Equal(HttpStatusCode.NotFound, pgn.StatusCode);
+    }
+
+    [Fact]
+    public async Task TokenDeOutraPartida_404()
+    {
+        var (brancas, _) = await CriarEEntrar();
+        var (outra, _) = await CriarEEntrar();
+
+        var response = await _client.GetAs($"/api/games/{brancas.GameId}", outra.Token);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OsDoisJogadores_VeemAPartida()
+    {
+        var (brancas, pretas) = await CriarEEntrar();
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAs($"/api/games/{brancas.GameId}", brancas.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAs($"/api/games/{brancas.GameId}", pretas.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAs($"/api/games/{brancas.GameId}/pgn", pretas.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TokenNoCabecalho_SemPrefixoBearer_NaoVale()
+    {
+        var (brancas, _) = await CriarEEntrar();
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/api/games/{brancas.GameId}");
+        request.Headers.TryAddWithoutValidation("Authorization", brancas.Token);
+
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

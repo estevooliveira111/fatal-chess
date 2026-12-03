@@ -20,6 +20,14 @@ internal static class TestJson
     public static async Task<T> Read<T>(this HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<T>(Options, Ct))!;
 
+    /// <summary>GET com o token do jogador no cabeçalho Authorization (partida privada).</summary>
+    public static Task<HttpResponseMessage> GetAs(this HttpClient client, string url, string? token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (token is not null) request.Headers.Authorization = new("Bearer", token);
+        return client.SendAsync(request, Ct);
+    }
+
     public static async Task<JoinResponse> CreateGame(this HttpClient client, CreateGameRequest request)
     {
         var response = await client.PostJson("/api/games", request);

@@ -20,14 +20,15 @@ public static class GameEndpoints
                 : Results.Created($"/api/games/{response.GameId}", response);
         }).RequireRateLimiting(CreateGamePolicy);
 
-        games.MapGet("/{id}", (string id, GameService service) =>
-            service.GetState(id) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
+        // Partida privada: estado e PGN só com o token do jogador (Authorization: Bearer <token>).
+        games.MapGet("/{id}", (string id, HttpContext http, GameService service) =>
+            service.GetState(id, BearerToken(http)) is { } state ? Results.Ok(state) : Error(ActionError.GameNotFound));
 
         games.MapPost("/{id}/join", async (string id, JoinRequest request, GameService service) =>
             await service.JoinAsync(id, request) is { } response ? Results.Ok(response) : Error(ActionError.GameNotFound));
 
-        games.MapGet("/{id}/pgn", (string id, GameService service) =>
-            service.GetPgn(id) is { } pgn
+        games.MapGet("/{id}/pgn", (string id, HttpContext http, GameService service) =>
+            service.GetPgn(id, BearerToken(http)) is { } pgn
                 ? Results.File(System.Text.Encoding.UTF8.GetBytes(pgn), "application/x-chess-pgn", $"fatal-chess-{id}.pgn")
                 : Error(ActionError.GameNotFound));
 
@@ -47,6 +48,16 @@ public static class GameEndpoints
             ToResult(await service.DeclineDrawAsync(id, request.Token)));
 
         return app;
+    }
+
+    /// <summary>Token do cabeçalho <c>Authorization: Bearer &lt;token&gt;</c>, ou null.</summary>
+    public static string? BearerToken(HttpContext http)
+    {
+        var header = http.Request.Headers.Authorization.ToString();
+        const string prefix = "Bearer ";
+        return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && header.Length > prefix.Length
+            ? header[prefix.Length..].Trim()
+            : null;
     }
 
     private static IResult ToResult((GameStateDto? State, ActionError Error) outcome) =>

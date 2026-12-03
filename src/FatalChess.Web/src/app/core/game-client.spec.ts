@@ -41,10 +41,36 @@ describe('GameClient', () => {
     seats = TestBed.inject(SessionStore);
   });
 
-  it('sem token salvo é espectador e não pode jogar', async () => {
+  it('sem token salvo não vê a partida: só pode tentar entrar', async () => {
     await client.load('g1');
-    expect(client.role()).toBe('spectator');
+    expect(client.state()).toBeNull();
+    expect(client.canJoin()).toBe(true);
     expect(client.canMove()).toBe(false);
+    expect(api['getGame']).not.toHaveBeenCalled();
+    expect(api['joinGame']).not.toHaveBeenCalled();
+  });
+
+  it('sem token não conecta no tempo real', async () => {
+    await client.load('g1');
+    expect(hub.connect).not.toHaveBeenCalled();
+  });
+
+  it('visitante que não consegue entrar (partida cheia ou inexistente) vê "não encontrada"', async () => {
+    await client.load('g1');
+    api['joinGame'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+
+    await client.join('Carla');
+
+    expect(client.notFound()).toBe(true);
+    expect(client.canJoin()).toBe(false);
+    expect(seats.getSeat('g1')).toBeNull();
+  });
+
+  it('busca o estado mandando o token', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'both' });
+    await client.load('g1');
+    await client.refresh();
+    expect(api['getGame']).toHaveBeenCalledWith('g1', 't');
   });
 
   it('com token local pode jogar as duas cores', async () => {
@@ -163,10 +189,22 @@ describe('GameClient', () => {
     expect(client.error()).toBe('Não é a sua vez.');
   });
 
-  it('ao entrar pela cadeira livre avisa o hub do token novo', async () => {
-    api['getGame'].mockResolvedValue(fakeState({ mode: 'online', waitingForOpponent: true }));
+  it('ao entrar pela cadeira livre conecta no tempo real com o token novo', async () => {
     await client.load('g1');
     await client.join('Bruno');
-    expect(hub.setToken).toHaveBeenCalledWith('novo');
+    expect(hub.connect).toHaveBeenCalledWith('g1', 'novo', expect.any(Function), expect.any(Function));
+  });
+
+  it('baixa o PGN com o token', async () => {
+    seats.saveSeat('g1', { token: 't', role: 'both' });
+    api['downloadPgn'] = vi.fn().mockResolvedValue(new Blob(['1. e4 *']));
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:x');
+    URL.revokeObjectURL = vi.fn();
+    await client.load('g1');
+
+    await client.downloadPgn();
+
+    expect(api['downloadPgn']).toHaveBeenCalledWith('g1', 't');
+    expect(URL.createObjectURL).toHaveBeenCalled();
   });
 });

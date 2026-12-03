@@ -182,43 +182,40 @@ public sealed class GameHubTests(WebApplicationFactory<Program> factory) : IClas
         Assert.True(state.Players.White?.Connected);
     }
 
-    [Fact]
-    public async Task Espectador_RecebeAtualizacoes()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("token-de-outra-pessoa")]
+    public async Task SemTokenDeJogador_NaoEntraNaPartida_NemRecebeLances(string? token)
     {
         var (brancas, _) = await PartidaOnline();
-        var espectador = await Conectar();
-        var state = await espectador.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, null, Ct);
-        Assert.False(state.Players.White?.Connected);
+        var intruso = await Conectar();
+
+        var erro = await Assert.ThrowsAsync<HubException>(() =>
+            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, token, Ct));
+        Assert.Contains("não encontrada", erro.Message);
 
         await _http.PostJson($"/api/games/{brancas.GameId}/moves", new MoveRequest(brancas.Token!, "c2c4"));
-
-        var recebido = await espectador.EsperarAte(s => s.SanMoves.Count == 1);
-        Assert.Equal("c4", recebido.SanMoves[0]);
-        Assert.Equal(1, recebido.Spectators);
+        await Task.Delay(200, Ct);
+        Assert.False(intruso.Updates.Reader.TryRead(out _));
     }
 
     [Fact]
-    public async Task Espectador_NaoPodeJogarPeloHub_ESaidaDiminuiContagem()
+    public async Task TokenDeOutraPartida_NaoEntra()
     {
         var (brancas, _) = await PartidaOnline();
-        var jogador = await Conectar();
-        await jogador.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, brancas.Token, Ct);
-        var espectador = await Conectar();
-        await espectador.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, null, Ct);
-        await jogador.EsperarAte(s => s.Spectators == 1);
+        var (outra, _) = await PartidaOnline();
+        var intruso = await Conectar();
 
-        var erro = await espectador.Connection.InvokeAsync<ErrorResponse?>("MakeMove", brancas.GameId, "", "e2e4", Ct);
-        Assert.Equal(ActionError.NotAPlayer, erro?.Error);
-
-        await espectador.Connection.StopAsync(Ct);
-        await jogador.EsperarAte(s => s.Spectators == 0);
+        await Assert.ThrowsAsync<HubException>(() =>
+            intruso.Connection.InvokeAsync<GameStateDto>("JoinGame", brancas.GameId, outra.Token, Ct));
     }
 
     [Fact]
     public async Task VersaoAumentaACadaMudanca()
     {
         var (brancas, _) = await PartidaOnline();
-        var antes = (await (await _http.GetAsync($"/api/games/{brancas.GameId}", Ct)).Read<GameStateDto>()).Version;
+        var antes = (await (await _http.GetAs($"/api/games/{brancas.GameId}", brancas.Token)).Read<GameStateDto>()).Version;
 
         var depois = await (await _http.PostJson($"/api/games/{brancas.GameId}/moves", new MoveRequest(brancas.Token!, "e2e4")))
             .Read<GameStateDto>();

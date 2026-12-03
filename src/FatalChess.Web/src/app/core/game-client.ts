@@ -29,6 +29,8 @@ export class GameClient {
   readonly role = signal<PlayerRole>('spectator');
   readonly error = signal<string | null>(null);
   readonly notFound = signal(false);
+  /** Chegou sem token (pelo link de convite): precisa entrar com um apelido para ver a partida. */
+  readonly needsJoin = signal(false);
   readonly busy = signal(false);
   /** performance.now() de quando o último estado chegou (para o relógio andar na tela). */
   readonly receivedAt = signal(0);
@@ -51,41 +53,44 @@ export class GameClient {
     return role === 'both' || role === state.sideToMove;
   });
 
-  /** Visitante pode ocupar a cadeira livre de uma partida online. */
-  readonly canJoin = computed(() => {
-    const state = this.state();
-    return !!state && state.mode === 'online' && state.waitingForOpponent && this.role() === 'spectator';
-  });
+  /** Visitante pode tentar ocupar a cadeira livre (a partida só aparece depois de entrar). */
+  readonly canJoin = computed(() => this.needsJoin() && !this.notFound());
 
   async load(id: string): Promise<void> {
     this.gameId = id;
     this.notFound.set(false);
+    this.needsJoin.set(false);
+    this.state.set(null);
     this.error.set(null);
     const seat = this.seats.getSeat(id);
     this.token = seat?.token ?? null;
     this.role.set(seat?.role ?? 'spectator');
 
+    // Partida privada: sem token não dá para ver nada; só tentar entrar com um apelido.
     if (!this.token) {
-      await this.refresh();
-    } else {
-      // Confere o token salvo no servidor (pode ter expirado).
-      try {
-        const joined = await this.api.joinGame(id, null, this.token);
-        this.applyJoin(joined.token, joined.role);
-        this.applyState(joined.state);
-      } catch (e) {
-        this.handleError(e);
-      }
+      this.needsJoin.set(true);
+      return;
     }
 
-    if (this.state()) {
-      await this.hub.connect(
-        id,
-        this.token,
-        (state) => this.applyState(state),
-        () => this.markExpired(),
-      );
+    // Confere o token salvo no servidor (pode ter expirado).
+    try {
+      const joined = await this.api.joinGame(id, null, this.token);
+      this.applyJoin(joined.token, joined.role);
+      this.applyState(joined.state);
+    } catch (e) {
+      this.handleError(e);
     }
+    await this.connectHub();
+  }
+
+  private async connectHub(): Promise<void> {
+    if (!this.state()) return;
+    await this.hub.connect(
+      this.gameId,
+      this.token,
+      (state) => this.applyState(state),
+      () => this.markExpired(),
+    );
   }
 
   /** Aplica um estado vindo do servidor, ignorando os mais velhos que o atual. */
@@ -104,9 +109,10 @@ export class GameClient {
       const joined = await this.api.joinGame(this.gameId, nickname, null);
       this.applyJoin(joined.token, joined.role);
       this.applyState(joined.state);
-      await this.hub.setToken(this.token);
-      if (joined.role === 'spectator') this.error.set('A partida já tem dois jogadores. Você está assistindo.');
+      this.needsJoin.set(false);
+      await this.connectHub();
     } catch (e) {
+      // 404: a partida não existe, expirou ou já tem dois jogadores (para quem está de fora, tanto faz).
       this.handleError(e);
     } finally {
       this.busy.set(false);
@@ -114,8 +120,9 @@ export class GameClient {
   }
 
   async refresh(): Promise<void> {
+    if (!this.token) return;
     try {
-      this.applyState(await this.api.getGame(this.gameId));
+      this.applyState(await this.api.getGame(this.gameId, this.token));
     } catch (e) {
       this.handleError(e);
     }
@@ -169,6 +176,22 @@ export class GameClient {
       if (!this.notFound()) await this.refresh();
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** Baixa o PGN (com o token no cabeçalho) e salva no computador. */
+  async downloadPgn(): Promise<void> {
+    if (!this.token) return;
+    try {
+      const blob = await this.api.downloadPgn(this.gameId, this.token);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `fatal-chess-${this.gameId}.pgn`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      this.handleError(e);
     }
   }
 

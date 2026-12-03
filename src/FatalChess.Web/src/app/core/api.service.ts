@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CreateGameRequest, GameState, JoinResponse } from './models';
@@ -12,8 +12,18 @@ export class ApiService {
     return firstValueFrom(this.http.post<JoinResponse>('/api/games', request));
   }
 
-  getGame(id: string): Promise<GameState> {
-    return firstValueFrom(this.http.get<GameState>(`/api/games/${encodeURIComponent(id)}`));
+  /** Estado da partida. Partida privada: só com o token de quem joga nela. */
+  getGame(id: string, token: string): Promise<GameState> {
+    return firstValueFrom(
+      this.http.get<GameState>(`/api/games/${encodeURIComponent(id)}`, { headers: bearer(token) }),
+    );
+  }
+
+  /** PGN da partida (também só para quem joga). */
+  downloadPgn(id: string, token: string): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`/api/games/${encodeURIComponent(id)}/pgn`, { headers: bearer(token), responseType: 'blob' }),
+    );
   }
 
   joinGame(id: string, nickname: string | null, token: string | null): Promise<JoinResponse> {
@@ -40,11 +50,11 @@ export class ApiService {
     return this.action(id, 'draw/decline', { token });
   }
 
-  pgnUrl(id: string): string {
-    return `/api/games/${encodeURIComponent(id)}/pgn`;
-  }
-
   private action(id: string, path: string, body: object): Promise<GameState> {
     return firstValueFrom(this.http.post<GameState>(`/api/games/${encodeURIComponent(id)}/${path}`, body));
   }
+}
+
+function bearer(token: string): HttpHeaders {
+  return new HttpHeaders({ Authorization: `Bearer ${token}` });
 }

@@ -203,3 +203,18 @@ a.button {
     }
   }
 }
+
+.join-page {
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+
+  .join {
+    width: min(24rem, 100%);
+    padding: 1.25rem;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 6%);
+
+    h2 { margin: 0; }
+  }
+}

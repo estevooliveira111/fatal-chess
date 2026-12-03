@@ -105,14 +105,6 @@
         </div>
       }
 
-      @if (client.canJoin()) {
-        <form class="join" data-test="join" (ngSubmit)="join()">
-          <p>Esta partida está esperando um adversário.</p>
-          <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="joinNickname" />
-          <button type="submit" class="primary" [disabled]="client.busy()">Entrar na partida</button>
-        </form>
-      }
-
       @if (client.error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
@@ -139,13 +131,25 @@
 
       @if (state.status !== 'inProgress') {
         <div class="finished">
-          <a class="button" data-test="download-pgn" [href]="pgnUrl()" download>Baixar PGN</a>
+          <button type="button" class="primary" data-test="download-pgn" (click)="client.downloadPgn()">Baixar PGN</button>
           <small>A partida será apagada do servidor em poucos minutos.</small>
         </div>
       }
 
       <a routerLink="/" class="back">← Início</a>
     </aside>
+  </section>
+} @else if (client.canJoin()) {
+  <section class="join-page">
+    <form class="join" data-test="join" (ngSubmit)="join()">
+      <h2>Entrar na partida</h2>
+      <p>Você recebeu um convite. Escolha um apelido para jogar.</p>
+      <input name="nickname" maxlength="20" placeholder="Seu apelido" [(ngModel)]="joinNickname" />
+      <button type="submit" class="primary" [disabled]="client.busy()">Entrar na partida</button>
+      @if (client.error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+    </form>
   </section>
 } @else {
   <p class="loading">Carregando partida…</p>

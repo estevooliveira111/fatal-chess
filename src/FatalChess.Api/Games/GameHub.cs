@@ -16,7 +16,9 @@ public sealed class GameHub(GameStore store, GameService service, IGameNotifier 
 
     public async Task<GameStateDto> JoinGame(string gameId, string? token)
     {
-        if (!store.TryGet(gameId, out var session)) throw new HubException(ActionError.GameNotFound.Message());
+        // Só jogador entra no grupo da partida (e recebe os lances ao vivo).
+        if (!service.TryGetForPlayer(gameId, token, out var session))
+            throw new HubException(ActionError.GameNotFound.Message());
 
         if (Subscriptions.TryRemove(Context.ConnectionId, out var previous))
             await LeaveAsync(previous.GameId, previous.Token);

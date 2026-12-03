@@ -131,7 +131,7 @@ public class ClockTests
         var (_, error) = await _service.MoveAsync(p.GameId, p.Token!, "g1f3");
 
         Assert.Equal(ActionError.GameOver, error);
-        var state = _service.GetState(p.GameId)!;
+        var state = _service.GetState(p.GameId, p.Token)!;
         Assert.Equal(GameStatus.Timeout, state.Status);
         Assert.Equal(GameResult.BlackWins, state.Result);
         Assert.Equal(0, state.Clock!.WhiteMs);
@@ -171,6 +171,6 @@ public class ClockTests
         _time.Advance(TimeSpan.FromMinutes(10));
 
         Assert.Null(state!.Clock!.Running);
-        Assert.Equal(290_000, _service.GetState(p.GameId)!.Clock!.WhiteMs);
+        Assert.Equal(290_000, _service.GetState(p.GameId, p.Token)!.Clock!.WhiteMs);
     }
 }

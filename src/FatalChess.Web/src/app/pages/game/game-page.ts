@@ -67,9 +67,6 @@ export class GamePage {
   protected readonly copied = signal(false);
   protected joinNickname = this.prefsStore.nickname();
 
-  /** O arquivo vai para o computador do jogador; o servidor só gera na hora. */
-  protected readonly pgnUrl = computed(() => `/api/games/${encodeURIComponent(this.id())}/pgn`);
-
   protected readonly inviteLink = computed(() => `${location.origin}/game/${this.id()}`);
 
   /** Mostrar o convite: partida online esperando o adversário e eu sou o jogador que criou. */
