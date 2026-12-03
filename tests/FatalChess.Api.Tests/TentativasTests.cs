@@ -41,14 +41,15 @@ public sealed class TentativasTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
-    public async Task DepoisDeBloqueado_AteOAcertoLeva429()
+    public async Task IpBloqueado_JogadorComTokenCertoContinuaJogando()
     {
+        // Mesmo IP (ex.: operadora do celular): alguém tentando adivinhar não derruba quem joga de verdade.
         var partida = await _client.CreateGame(new CreateGameRequest(GameMode.Local));
         for (var i = 0; i < Limite; i++) await _client.GetAs($"/api/games/{partida.GameId}", "token-errado");
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await _client.GetAs($"/api/games/{partida.GameId}", "token-errado")).StatusCode);
 
-        var certo = await _client.GetAs($"/api/games/{partida.GameId}", partida.Token);
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, certo.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAs($"/api/games/{partida.GameId}", partida.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAs($"/api/games/{partida.GameId}/moves", partida.Token, new MoveRequest("e2e4"))).StatusCode);
     }
 
     [Fact]
@@ -110,8 +111,10 @@ public sealed class TentativasTests : IClassFixture<WebApplicationFactory<Progra
 
         var bloqueado = await Assert.ThrowsAsync<HubException>(() => connection.InvokeAsync<GameStateDto>("JoinGame", partida.GameId, Ct));
         Assert.Contains("Muitas tentativas", bloqueado.Message);
-        // O bloqueio vale para a API também (mesmo IP).
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await _client.GetAs($"/api/games/{partida.GameId}", partida.Token)).StatusCode);
+        // O bloqueio vale para os erros na API também (mesmo IP)...
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await _client.GetAs($"/api/games/{partida.GameId}", "errado")).StatusCode);
+        // ...mas não para quem tem o token certo.
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAs($"/api/games/{partida.GameId}", partida.Token)).StatusCode);
     }
 
     [Fact]

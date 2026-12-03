@@ -34,12 +34,11 @@ public sealed class GameHub(GameStore store, GameService service, IGameNotifier 
     public async Task<GameStateDto> JoinGame(string gameId)
     {
         var token = Token;
-        var ip = FailedAttempts.KeyOf(Context.GetHttpContext());
-        if (attempts.IsBlocked(ip)) throw new HubException(ActionError.TooManyAttempts.Message());
-
         // Só jogador entra no grupo da partida (e recebe os lances ao vivo).
         if (!service.TryGetForPlayer(gameId, token, out var session))
         {
+            var ip = FailedAttempts.KeyOf(Context.GetHttpContext());
+            if (attempts.IsBlocked(ip)) throw new HubException(ActionError.TooManyAttempts.Message());
             attempts.RecordFailure(ip);
             throw new HubException(ActionError.GameNotFound.Message());
         }

@@ -4,7 +4,8 @@ namespace FatalChess.Api.Games;
 
 /// <summary>
 /// Conta tentativas erradas por IP (id, token ou convite que não batem). Passou do limite na janela,
-/// o IP fica bloqueado até a janela acabar. Acertos não contam.
+/// os erros desse IP viram 429 até a janela acabar. Acertos não contam e nunca são bloqueados:
+/// jogadores de verdade atrás do mesmo IP (operadora, Wi-Fi público) continuam jogando.
 /// </summary>
 public sealed class FailedAttempts(TimeProvider time, IConfiguration config)
 {
@@ -38,16 +39,17 @@ public sealed class FailedAttempts(TimeProvider time, IConfiguration config)
     public static string KeyOf(HttpContext? http) => http?.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
 }
 
-/// <summary>Filtro das rotas que recebem id/token/convite: bloqueia IP com erros demais e conta cada 404.</summary>
+/// <summary>Filtro das rotas que recebem id/token/convite: conta cada 404 e, passado o limite, troca os erros por 429.</summary>
 public sealed class GuessingGuard(FailedAttempts attempts) : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
+        var result = await next(context);
+        if (result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status404NotFound }) return result;
+
         var key = FailedAttempts.KeyOf(context.HttpContext);
         if (attempts.IsBlocked(key)) return GameEndpoints.Error(ActionError.TooManyAttempts);
-
-        var result = await next(context);
-        if (result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status404NotFound }) attempts.RecordFailure(key);
+        attempts.RecordFailure(key);
         return result;
     }
 }
