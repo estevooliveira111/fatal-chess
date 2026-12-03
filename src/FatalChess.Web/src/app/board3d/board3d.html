@@ -1,0 +1,32 @@
+<div class="board3d-wrap" [class.not-interactive]="!interactive()">
+  <canvas #canvas class="board3d" role="img" aria-label="Tabuleiro de xadrez em 3D"></canvas>
+
+  @if (loading()) {
+    <p class="overlay" data-test="loading-3d">Carregando tabuleiro 3D…</p>
+  }
+  @if (failed()) {
+    <p class="overlay" data-test="failed-3d">Não foi possível abrir o 3D neste aparelho. Use a visão 2D.</p>
+  }
+
+  @if (pendingPromotion(); as promo) {
+    <div class="promotion" role="dialog" aria-label="Escolha a peça da promoção">
+      <p>Promover para:</p>
+      <div class="choices">
+        @for (choice of promotionChoices; track choice.letter) {
+          <button
+            type="button"
+            [attr.data-promotion]="choice.letter"
+            [attr.aria-label]="choice.label"
+            [class.white]="promo.color === 'white'"
+            [class.black]="promo.color === 'black'"
+            (click)="choosePromotion(choice.letter)"
+          >
+            {{ glyph(choice.type) }}
+          </button>
+        }
+      </div>
+      <button type="button" class="cancel" (click)="cancelPromotion()">Cancelar</button>
+    </div>
+  }
+</div>
+<p class="hint">Arraste para girar · role para aproximar · toque numa peça para jogar</p>

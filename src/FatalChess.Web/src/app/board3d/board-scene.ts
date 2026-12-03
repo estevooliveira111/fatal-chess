@@ -1,0 +1,48 @@
+import { InjectionToken } from '@angular/core';
+import { Color, Piece } from '../core/models';
+
+export interface SceneHighlights {
+  selected: string | null;
+  targets: ReadonlySet<string>;
+  lastMove: { from: string; to: string } | null;
+  check: string | null;
+}
+
+/** O que o componente precisa de uma cena 3D. A implementação real usa Three.js (WebGL). */
+export interface BoardScene {
+  /** Mostra a posição. Se `move` for informado, a peça desliza da origem ao destino. */
+  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null): void;
+  setHighlights(highlights: SceneHighlights): void;
+  setOrientation(orientation: Color): void;
+  /** Clique/toque numa casa (ou numa peça sobre ela). Arrastar gira a câmera, não conta como clique. */
+  onSquareClick(handler: (square: string) => void): void;
+  dispose(): void;
+}
+
+export type BoardSceneFactory = (canvas: HTMLCanvasElement) => Promise<BoardScene>;
+
+/** Trocável nos testes (jsdom não tem WebGL). */
+export const BOARD_SCENE_FACTORY = new InjectionToken<BoardSceneFactory>('BOARD_SCENE_FACTORY', {
+  providedIn: 'root',
+  // Three.js só é baixado quando o tabuleiro 3D aparece (chunk separado).
+  factory: () => async (canvas) => {
+    const { ThreeBoardScene } = await import('./three-board-scene');
+    return new ThreeBoardScene(canvas);
+  },
+});
+
+/** O navegador consegue desenhar em 3D? */
+export function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** Injetável para os testes poderem simular um aparelho com/sem WebGL. */
+export const WEBGL_AVAILABLE = new InjectionToken<boolean>('WEBGL_AVAILABLE', {
+  providedIn: 'root',
+  factory: isWebGLAvailable,
+});

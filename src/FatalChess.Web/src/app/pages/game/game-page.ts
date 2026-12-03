@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Board } from '../../board/board';
+import { WEBGL_AVAILABLE } from '../../board3d/board-scene';
+import { Board3d } from '../../board3d/board3d';
 import { ClockView } from '../../clock/clock';
 import { colorName, statusText } from '../../core/chess';
 import { GameClient } from '../../core/game-client';
@@ -12,7 +14,7 @@ import { PrefsStore } from '../../core/prefs-store';
 
 @Component({
   selector: 'fc-game-page',
-  imports: [Board, MoveList, RouterLink, FormsModule, ClockView],
+  imports: [Board, Board3d, MoveList, RouterLink, FormsModule, ClockView],
   providers: [GameClient, GameHub],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',
@@ -34,6 +36,20 @@ export class GamePage {
     if (!this.flipped()) return base;
     return base === 'white' ? 'black' : 'white';
   });
+
+  private readonly webgl = inject(WEBGL_AVAILABLE);
+
+  /** 3D por padrão; 2D se o jogador escolheu ou se o aparelho não tem WebGL. */
+  protected readonly view = computed<'3d' | '2d'>(() => {
+    if (!this.webgl) return '2d';
+    return this.prefsStore.prefs().boardView ?? '3d';
+  });
+
+  protected readonly canUse3d = this.webgl;
+
+  protected toggleView(): void {
+    this.prefsStore.updatePrefs({ boardView: this.view() === '3d' ? '2d' : '3d' });
+  }
 
   protected readonly status = computed(() => {
     const state = this.client.state();

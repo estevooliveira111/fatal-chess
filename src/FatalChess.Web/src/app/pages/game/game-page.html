@@ -18,15 +18,27 @@
         }
       </div>
 
-      <fc-board
-        [fen]="state.fen"
-        [orientation]="orientation()"
-        [legalMoves]="legalMoves()"
-        [lastMove]="state.lastMove"
-        [checkSquare]="state.checkSquare"
-        [interactive]="client.canMove()"
-        (move)="client.move($event)"
-      />
+      @if (view() === '3d') {
+        <fc-board-3d
+          [fen]="state.fen"
+          [orientation]="orientation()"
+          [legalMoves]="legalMoves()"
+          [lastMove]="state.lastMove"
+          [checkSquare]="state.checkSquare"
+          [interactive]="client.canMove()"
+          (move)="client.move($event)"
+        />
+      } @else {
+        <fc-board
+          [fen]="state.fen"
+          [orientation]="orientation()"
+          [legalMoves]="legalMoves()"
+          [lastMove]="state.lastMove"
+          [checkSquare]="state.checkSquare"
+          [interactive]="client.canMove()"
+          (move)="client.move($event)"
+        />
+      }
 
       <div class="player bottom" [attr.data-color]="bottomColor()">
         <span class="dot" [class.white]="bottomColor() === 'white'"></span>
@@ -83,6 +95,11 @@
 
       <div class="actions">
         <button type="button" data-test="flip" (click)="flipped.set(!flipped())">Virar tabuleiro</button>
+        @if (canUse3d) {
+          <button type="button" data-test="toggle-view" (click)="toggleView()">
+            {{ view() === '3d' ? 'Visão 2D' : 'Visão 3D' }}
+          </button>
+        }
 
         @if (client.isPlayer() && state.status === 'inProgress') {
           <button type="button" data-test="draw" [disabled]="client.busy()" (click)="client.offerDraw()">

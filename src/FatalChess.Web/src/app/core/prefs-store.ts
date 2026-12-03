@@ -4,6 +4,8 @@ import { SessionStore } from './session-store';
 export interface Preferences {
   /** Na partida local, o tabuleiro gira para quem vai jogar. */
   autoFlipLocal: boolean;
+  /** Tabuleiro em 3D ou 2D. Sem escolha: 3D quando o aparelho suporta WebGL. */
+  boardView?: '3d' | '2d';
 }
 
 const NICKNAME_KEY = 'fatal-chess:nickname';

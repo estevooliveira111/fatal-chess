@@ -5,6 +5,7 @@ import { HUB_CONNECTION_FACTORY } from '../../core/game-hub';
 import { fakeState } from '../../core/testing';
 import { SessionStore } from '../../core/session-store';
 import { GamePage } from './game-page';
+import { BOARD_SCENE_FACTORY, WEBGL_AVAILABLE } from '../../board3d/board-scene';
 
 function fakeHubConnection() {
   return {
@@ -19,12 +20,12 @@ function fakeHubConnection() {
 }
 
 describe('GamePage', () => {
-  async function render(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
+  async function render(role: 'both' | 'black' | 'white' | null, state = fakeState(), webgl = false) {
     localStorage.clear();
-    return renderSemLimpar(role, state);
+    return renderSemLimpar(role, state, webgl);
   }
 
-  async function renderSemLimpar(role: 'both' | 'black' | 'white' | null, state = fakeState()) {
+  async function renderSemLimpar(role: 'both' | 'black' | 'white' | null, state = fakeState(), webgl = false) {
     sessionStorage.clear();
     const api = {
       getGame: vi.fn().mockResolvedValue(state),
@@ -46,6 +47,19 @@ describe('GamePage', () => {
         { provide: ApiService, useValue: api },
         // Hub falso que nunca conecta: a página usa a API REST.
         { provide: HUB_CONNECTION_FACTORY, useValue: () => fakeHubConnection() },
+        { provide: WEBGL_AVAILABLE, useValue: webgl },
+        // Cena 3D falsa (jsdom não tem WebGL).
+        {
+          provide: BOARD_SCENE_FACTORY,
+          useValue: () =>
+            Promise.resolve({
+              setPosition: () => undefined,
+              setHighlights: () => undefined,
+              setOrientation: () => undefined,
+              onSquareClick: () => undefined,
+              dispose: () => undefined,
+            }),
+        },
       ],
     }).compileComponents();
     if (role) TestBed.inject(SessionStore).saveSeat('g1', { token: 't', role });
@@ -141,6 +155,27 @@ describe('GamePage', () => {
   it('partida sem relógio não mostra tempos', async () => {
     const { el } = await render('both');
     expect(el.querySelector('fc-clock')).toBeNull();
+  });
+
+  it('com WebGL o tabuleiro é 3D e dá para trocar para 2D (preferência salva)', async () => {
+    const { fixture, el } = await render('both', fakeState(), true);
+    expect(el.querySelector('fc-board-3d')).not.toBeNull();
+    expect(el.querySelector('fc-board')).toBeNull();
+
+    const toggle = el.querySelector('[data-test="toggle-view"]') as HTMLButtonElement;
+    expect(toggle.textContent?.trim()).toBe('Visão 2D');
+    toggle.click();
+    await fixture.whenStable();
+
+    expect(el.querySelector('fc-board')).not.toBeNull();
+    expect(el.querySelector('fc-board-3d')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('fatal-chess:prefs')!).boardView).toBe('2d');
+  });
+
+  it('sem WebGL fica no 2D e não oferece o 3D', async () => {
+    const { el } = await render('both', fakeState(), false);
+    expect(el.querySelector('fc-board')).not.toBeNull();
+    expect(el.querySelector('[data-test="toggle-view"]')).toBeNull();
   });
 
   it('espectador não vê botões de jogador', async () => {
