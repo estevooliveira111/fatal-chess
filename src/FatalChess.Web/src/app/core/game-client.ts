@@ -16,6 +16,11 @@ export class GameClient {
   /** Situação da conexão em tempo real. */
   readonly connection = this.hub.status;
 
+  /** Botão "Reconectar": não espera a próxima tentativa automática. */
+  reconnect(): Promise<void> {
+    return this.hub.reconnect();
+  }
+
   constructor() {
     inject(DestroyRef).onDestroy(() => void this.hub.disconnect());
   }

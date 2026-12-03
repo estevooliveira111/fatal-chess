@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { GameHub, HUB_CONNECTION_FACTORY } from './game-hub';
+import { GameHub, HUB_CONNECTION_FACTORY, HubTransportMode, reconnectPolicy } from './game-hub';
 import { fakeState } from './testing';
 
 /** Conexão SignalR falsa: guarda handlers e responde invokes. */
@@ -28,11 +28,24 @@ class FakeConnection {
 describe('GameHub', () => {
   let fake: FakeConnection;
   let hub: GameHub;
+  let modes: HubTransportMode[];
+  let next: FakeConnection[];
 
   beforeEach(() => {
     fake = new FakeConnection();
+    modes = [];
+    next = [];
     TestBed.configureTestingModule({
-      providers: [GameHub, { provide: HUB_CONNECTION_FACTORY, useValue: () => fake }],
+      providers: [
+        GameHub,
+        {
+          provide: HUB_CONNECTION_FACTORY,
+          useValue: (mode: HubTransportMode) => {
+            modes.push(mode);
+            return next.shift() ?? fake;
+          },
+        },
+      ],
     });
     hub = TestBed.inject(GameHub);
   });
@@ -99,5 +112,63 @@ describe('GameHub', () => {
     await hub.disconnect();
     expect(fake.stop).toHaveBeenCalled();
     expect(hub.status()).toBe('disconnected');
+  });
+
+  it('tenta primeiro o WebSocket direto', async () => {
+    await hub.connect('g1', null, () => {});
+    expect(modes).toEqual(['websocket']);
+  });
+
+  it('se o WebSocket direto falhar, negocia outro transporte', async () => {
+    const blocked = new FakeConnection();
+    blocked.start.mockRejectedValue(new Error('websocket bloqueado'));
+    next = [blocked];
+
+    await hub.connect('g1', 'tok', () => {});
+
+    expect(modes).toEqual(['websocket', 'auto']);
+    expect(hub.status()).toBe('connected');
+    expect(fake.invoke).toHaveBeenCalledWith('JoinGame', 'g1', 'tok');
+  });
+
+  it('reconectar na mão abre uma conexão nova quando estava caída', async () => {
+    await hub.connect('g1', 'tok', () => {});
+    fake.closed!();
+    expect(hub.status()).toBe('disconnected');
+
+    const fresh = new FakeConnection();
+    next = [fresh];
+    await hub.reconnect();
+
+    expect(hub.status()).toBe('connected');
+    expect(fresh.invoke).toHaveBeenCalledWith('JoinGame', 'g1', 'tok');
+  });
+
+  it('quando a internet volta, reconecta sozinho', async () => {
+    await hub.connect('g1', null, () => {});
+    fake.closed!();
+    const fresh = new FakeConnection();
+    next = [fresh];
+
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(hub.status()).toBe('connected'));
+    expect(fresh.start).toHaveBeenCalled();
+  });
+
+  it('depois de desconectar de propósito, não reconecta sozinho', async () => {
+    await hub.connect('g1', null, () => {});
+    await hub.disconnect();
+    window.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+    expect(hub.status()).toBe('disconnected');
+    expect(fake.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('nunca desiste de reconectar e espera no máximo 30 s', () => {
+    const delay = (n: number) =>
+      reconnectPolicy.nextRetryDelayInMilliseconds({ previousRetryCount: n, elapsedMilliseconds: 0, retryReason: new Error() });
+    expect(delay(0)).toBe(0);
+    expect(delay(3)).toBe(5000);
+    expect(delay(50)).toBe(30000);
   });
 });

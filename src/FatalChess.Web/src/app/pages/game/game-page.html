@@ -65,8 +65,19 @@
         </p>
       }
 
-      @if (state.mode === 'online' && client.connection() === 'reconnecting') {
-        <p class="warning" data-test="reconnecting">Conexão caiu — reconectando…</p>
+      @if (state.mode === 'online') {
+        <div class="connection" data-test="connection" [attr.data-status]="client.connection()" aria-live="polite">
+          <span class="led"></span>
+          @switch (client.connection()) {
+            @case ('connected') { <span>Ao vivo</span> }
+            @case ('connecting') { <span>Conectando…</span> }
+            @case ('reconnecting') { <span data-test="reconnecting">Conexão caiu — reconectando…</span> }
+            @default {
+              <span>Sem conexão em tempo real</span>
+              <button type="button" class="small" data-test="reconnect" (click)="client.reconnect()">Reconectar</button>
+            }
+          }
+        </div>
       }
 
       @if (showInvite()) {

@@ -88,3 +88,31 @@ a.button {
 .spectating, .spectators { margin: 0; opacity: 0.8; }
 
 .player-clock { margin-left: auto; }
+
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  opacity: 0.9;
+
+  .led {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: #777;
+  }
+
+  &[data-status='connected'] .led { background: #4caf50; box-shadow: 0 0 6px #4caf50; }
+  &[data-status='connecting'] .led,
+  &[data-status='reconnecting'] .led { background: #f2c14e; animation: pulse 1s infinite alternate; }
+  &[data-status='reconnecting'] { color: #f2c14e; }
+  &[data-status='disconnected'] .led { background: #e8513f; }
+
+  button.small { padding: 0.2rem 0.6rem; font-size: 0.8rem; margin-left: auto; }
+}
+
+@keyframes pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}

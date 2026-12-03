@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using FatalChess.Api.Games;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.HttpOverrides;
 
 const string DevCorsPolicy = "DevFrontend";
@@ -31,7 +32,14 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GameStore>();
 builder.Services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
-builder.Services.AddSignalR().AddJsonProtocol(options =>
+// Tempo real: o servidor manda um ping a cada 10 s (o proxy do Railway não derruba a conexão ociosa)
+// e considera o cliente caído depois de 30 s sem notícias.
+builder.Services.AddSignalR(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(10);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(30);
+    options.MaximumReceiveMessageSize = 16 * 1024;
+}).AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<GameService>();
 builder.Services.Configure<GameExpirationOptions>(builder.Configuration.GetSection(GameExpirationOptions.Section));
@@ -102,7 +110,9 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGameEndpoints();
-app.MapHub<GameHub>(GameHub.Path);
+// WebSocket primeiro; long polling só como reserva (redes que bloqueiam WebSocket).
+app.MapHub<GameHub>(GameHub.Path, options =>
+    options.Transports = HttpTransportType.WebSockets | HttpTransportType.LongPolling);
 
 // Rotas da API que não existem respondem 404 (não caem no index.html do Angular).
 app.Map("/api/{**rest}", () => Results.Json(new { error = "notFound", message = "Rota não encontrada." }, statusCode: 404));

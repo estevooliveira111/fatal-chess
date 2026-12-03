@@ -183,4 +183,16 @@ describe('GamePage', () => {
     expect(el.querySelector('[data-test="resign"]')).toBeNull();
     expect(el.querySelector('[data-test="flip"]')).not.toBeNull();
   });
+
+  it('partida online sem tempo real mostra o status e o botão Reconectar', async () => {
+    const { el } = await render('white', fakeState({ mode: 'online' }));
+    const connection = el.querySelector('[data-test="connection"]');
+    expect(connection?.getAttribute('data-status')).toBe('disconnected');
+    expect(el.querySelector('[data-test="reconnect"]')).not.toBeNull();
+  });
+
+  it('partida local não mostra status de conexão', async () => {
+    const { el } = await render('both');
+    expect(el.querySelector('[data-test="connection"]')).toBeNull();
+  });
 });
