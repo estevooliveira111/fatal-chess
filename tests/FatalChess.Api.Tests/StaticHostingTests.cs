@@ -74,6 +74,34 @@ public sealed class StaticHostingTests : IClassFixture<WebApplicationFactory<Pro
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/convite/qualquer")]
+    [InlineData("/api/games/naoexiste")]
+    public async Task Hsts_EmTodasAsRespostas(string url)
+    {
+        var response = await _client.GetAsync(url, Ct);
+
+        Assert.Equal("max-age=31536000; includeSubDomains", response.Headers.GetValues("Strict-Transport-Security").Single());
+    }
+
+    [Fact]
+    public async Task Csp_SoCodigoDoProprioSite()
+    {
+        var response = await _client.GetAsync("/", Ct);
+        var diretivas = response.Headers.GetValues("Content-Security-Policy").Single()
+            .Split(';', StringSplitOptions.TrimEntries)
+            .ToDictionary(d => d.Split(' ')[0], d => d[(d.IndexOf(' ') + 1)..]);
+
+        Assert.Equal("'self'", diretivas["default-src"]);
+        Assert.Equal("'self'", diretivas["script-src"]); // sem 'unsafe-inline' nem 'unsafe-eval'
+        Assert.Equal("'none'", diretivas["frame-ancestors"]);
+        Assert.Equal("'none'", diretivas["object-src"]);
+        Assert.Equal("'self' data: blob:", diretivas["img-src"]); // texturas em canvas do 3D
+        Assert.Equal($"'self' wss://{_client.BaseAddress!.Authority}", diretivas["connect-src"]);
+        Assert.Contains("'self'", diretivas["worker-src"]); // service worker do PWA
+    }
+
     public void Dispose()
     {
         _client.Dispose();

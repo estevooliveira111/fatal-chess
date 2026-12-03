@@ -86,6 +86,20 @@ public class WebAppTests
     }
 
     [Fact]
+    public void BuildDeProducao_SemCssCriticoInline_QueACspBloquearia()
+    {
+        // O CSS crítico inline do Angular usa onload="this.media='all'", que a CSP (script-src 'self') bloqueia.
+        using var angular = JsonDocument.Parse(File.ReadAllText(Path.Combine(Web, "angular.json")));
+        var producao = angular.RootElement.GetProperty("projects").GetProperty("FatalChess.Web")
+            .GetProperty("architect").GetProperty("build").GetProperty("configurations").GetProperty("production");
+
+        Assert.False(producao.GetProperty("optimization").GetProperty("styles").GetProperty("inlineCritical").GetBoolean());
+        var index = File.ReadAllText(Path.Combine(Web, "src", "index.html"));
+        Assert.DoesNotContain("onload=", index);
+        Assert.DoesNotMatch(@"<script(?![^>]*\ssrc=)[^>]*>", index);
+    }
+
+    [Fact]
     public void Manifesto_TemContentTypeCorreto()
     {
         Assert.True(new FileExtensionContentTypeProvider().TryGetContentType("manifest.webmanifest", out var tipo));

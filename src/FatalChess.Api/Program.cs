@@ -86,6 +86,24 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "no-referrer";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // Só HTTPS por um ano (o navegador ignora em HTTP; no Railway o TLS termina no proxy).
+    headers.StrictTransportSecurity = "max-age=31536000; includeSubDomains";
+    // Só código do próprio site. connect-src inclui o wss:// do mesmo domínio (o Safari antigo não
+    // conta WebSocket como 'self'). Texturas do 3D são canvas → data:/blob:.
+    var host = context.Request.Host.Value;
+    headers.ContentSecurityPolicy = string.Join("; ",
+        "default-src 'self'",
+        "script-src 'self'",
+        $"connect-src 'self' wss://{host}",
+        "img-src 'self' data: blob:",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'");
     // Estado da partida, PGN e tempo real nunca ficam em cache (navegador, proxy ou service worker).
     if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/hubs"))
     {
