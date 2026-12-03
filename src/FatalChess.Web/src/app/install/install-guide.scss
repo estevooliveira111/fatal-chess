@@ -1,0 +1,113 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(0 0 0 / 55%);
+  animation: fade 0.3s ease both;
+
+  // No PC é só um cartão no canto: sem escurecer a tela.
+  &.desktop { display: none; }
+}
+
+.guide {
+  position: fixed;
+  z-index: 41;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 88dvh;
+  overflow: auto;
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.1rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  background: #1f1c24;
+  border: 1px solid rgb(255 255 255 / 10%);
+  box-shadow: 0 -12px 40px rgb(0 0 0 / 50%);
+  animation: rise 0.35s ease both;
+
+  &.desktop {
+    left: auto;
+    right: 1rem;
+    bottom: 1rem;
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+  }
+}
+
+header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+
+  img { border-radius: 12px; flex: none; }
+  div { flex: 1; }
+
+  h2 { margin: 0; font-size: 1.1rem; }
+}
+
+.why, .or, .tip { margin: 0.25rem 0 0; font-size: 0.85rem; opacity: 0.75; }
+.or { text-align: center; }
+
+.close {
+  border: none;
+  background: none;
+  font-size: 1.6rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+}
+
+.install-now { width: 100%; padding: 0.75rem; font-size: 1rem; }
+
+.tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 25%);
+
+  button {
+    flex: 1;
+    border: none;
+    background: none;
+    border-radius: 8px;
+
+    &.active { background: rgb(255 255 255 / 12%); font-weight: 600; }
+  }
+}
+
+.steps {
+  h3 { margin: 0 0 0.4rem; font-size: 0.95rem; color: #f2c14e; }
+  p { margin: 0; }
+
+  ol {
+    margin: 0;
+    padding-left: 1.3rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.35em;
+  border-radius: 5px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  background: rgb(255 255 255 / 8%);
+  font-family: inherit;
+  text-align: center;
+}
+
+footer { display: flex; justify-content: flex-end; }
+
+@keyframes rise {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}

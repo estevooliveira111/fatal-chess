@@ -39,6 +39,7 @@ export class PrefsStore {
   clearAll(): void {
     write(NICKNAME_KEY, null);
     write(PREFS_KEY, null);
+    write('fatal-chess:install-dismissed', null);
     this.seats.clearAll();
     this.nickname.set('');
     this.prefs.set({ ...DEFAULT_PREFS });

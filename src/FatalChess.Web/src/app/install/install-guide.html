@@ -1,0 +1,125 @@
+@if (install.guideOpen() && !install.installed()) {
+  <div class="backdrop" [class.desktop]="install.platform === 'desktop'" (click)="later()"></div>
+  <section
+    class="guide"
+    [class.desktop]="install.platform === 'desktop'"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="install-title"
+    data-test="install-guide"
+    [attr.data-platform]="install.platform"
+  >
+    <header>
+      <img src="icons/icon-192.png" alt="" width="48" height="48" />
+      <div>
+        <h2 id="install-title">
+          @switch (install.platform) {
+            @case ('android') { Instale o Fatal Chess no seu Android }
+            @case ('ios') { Instale o Fatal Chess no seu iPhone }
+            @default { Instale o Fatal Chess no seu PC }
+          }
+        </h2>
+        <p class="why">Abre em tela cheia, sem barra do navegador, com ícone próprio — e mais rápido.</p>
+      </div>
+      <button type="button" class="close" aria-label="Fechar" data-test="install-close" (click)="later()">×</button>
+    </header>
+
+    @if (install.canPrompt()) {
+      <button type="button" class="primary install-now" data-test="install-now" (click)="installNow()">
+        Instalar agora
+      </button>
+      <p class="or">ou faça pelo menu do navegador:</p>
+    }
+
+    <nav class="tabs" role="tablist" aria-label="Escolha o aparelho">
+      @for (t of tabs; track t.id) {
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="tab() === t.id"
+          [attr.data-test]="'tab-' + t.id"
+          [class.active]="tab() === t.id"
+          (click)="tab.set(t.id)"
+        >
+          {{ t.label }}
+        </button>
+      }
+    </nav>
+
+    @switch (tab()) {
+      @case ('android') {
+        <div class="steps" data-test="steps-android">
+          @if (install.browser === 'samsung') {
+            <h3>Samsung Internet</h3>
+            <ol>
+              <li>Toque no menu <kbd>≡</kbd> na barra de baixo.</li>
+              <li>Toque em <strong>Adicionar página a</strong>.</li>
+              <li>Escolha <strong>Tela inicial</strong> e confirme em <strong>Adicionar</strong>.</li>
+            </ol>
+          } @else if (install.browser === 'firefox') {
+            <h3>Firefox</h3>
+            <ol>
+              <li>Toque no menu <kbd>⋮</kbd>.</li>
+              <li>Toque em <strong>Instalar</strong> (ou <strong>Adicionar à tela inicial</strong>).</li>
+              <li>Confirme em <strong>Adicionar</strong>.</li>
+            </ol>
+          } @else {
+            <h3>Chrome</h3>
+            <ol>
+              <li>Toque no menu <kbd>⋮</kbd> no canto de cima, à direita.</li>
+              <li>Toque em <strong>Instalar app</strong> (em alguns aparelhos: <strong>Adicionar à tela inicial</strong>).</li>
+              <li>Confirme em <strong>Instalar</strong>.</li>
+              <li>Pronto: o ícone do <strong>Fatal Chess</strong> aparece na tela inicial e na gaveta de apps.</li>
+            </ol>
+          }
+          <p class="tip">Dica: se a opção não aparecer, abra <strong>chess.estevoo-dev.com</strong> no Chrome.</p>
+        </div>
+      }
+      @case ('ios') {
+        <div class="steps" data-test="steps-ios">
+          <h3>Safari</h3>
+          <ol>
+            <li>Toque em <strong>Compartilhar</strong> <kbd>⬆︎</kbd> (quadrado com uma seta, na barra de baixo).</li>
+            <li>Role e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+            <li>Toque em <strong>Adicionar</strong>, no canto de cima.</li>
+          </ol>
+          <p class="tip">No iPhone, só dá para instalar pelo Safari.</p>
+        </div>
+      }
+      @default {
+        <div class="steps" data-test="steps-desktop">
+          @if (install.browser === 'edge') {
+            <h3>Microsoft Edge</h3>
+            <ol>
+              <li>Clique no ícone <strong>Aplicativo disponível</strong> na barra de endereço (à direita).</li>
+              <li>Ou abra o menu <kbd>…</kbd> → <strong>Aplicativos</strong> → <strong>Instalar este site como um aplicativo</strong>.</li>
+              <li>Clique em <strong>Instalar</strong>.</li>
+            </ol>
+          } @else if (install.browser === 'safari') {
+            <h3>Safari (Mac)</h3>
+            <ol>
+              <li>No menu de cima, clique em <strong>Arquivo</strong>.</li>
+              <li>Clique em <strong>Adicionar ao Dock</strong>.</li>
+              <li>Clique em <strong>Adicionar</strong>. O Fatal Chess fica no Dock e no Launchpad.</li>
+            </ol>
+          } @else if (install.browser === 'firefox') {
+            <h3>Firefox</h3>
+            <p>O Firefox no computador não instala sites como app. Abra <strong>chess.estevoo-dev.com</strong> no <strong>Chrome</strong> ou no <strong>Edge</strong> e siga os passos deles.</p>
+          } @else {
+            <h3>Google Chrome</h3>
+            <ol>
+              <li>Na barra de endereço, à direita, clique no ícone de <strong>instalar</strong> <kbd>⊕</kbd> (um monitor com uma seta).</li>
+              <li>Ou abra o menu <kbd>⋮</kbd> → <strong>Transmitir, salvar e compartilhar</strong> → <strong>Instalar página como app</strong>.</li>
+              <li>Clique em <strong>Instalar</strong>.</li>
+            </ol>
+          }
+          <p class="tip">Depois de instalado, o Fatal Chess abre em janela própria e fica no menu Iniciar (Windows) ou no Launchpad (Mac).</p>
+        </div>
+      }
+    }
+
+    <footer>
+      <button type="button" data-test="install-later" (click)="later()">Agora não</button>
+    </footer>
+  </section>
+}

@@ -7,7 +7,11 @@
 <footer class="rodape">
   <p>Sem cadastro e sem banco de dados: as partidas ficam só na memória do servidor e se apagam sozinhas.</p>
   <button type="button" data-test="clear-data" (click)="clearData()">Limpar dados deste navegador</button>
+  @if (!install.installed()) {
+    <button type="button" data-test="open-install" (click)="install.openGuide()">📲 Instalar app</button>
+  }
   @if (cleared()) {
     <span role="status">Dados apagados.</span>
   }
 </footer>
+<fc-install-guide />

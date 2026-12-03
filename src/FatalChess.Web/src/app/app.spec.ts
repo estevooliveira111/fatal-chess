@@ -34,4 +34,17 @@ describe('App', () => {
     expect(localStorage.getItem('fatal-chess:nickname')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Dados apagados.');
   });
+
+  it('botão "Instalar app" do rodapé abre o tutorial', async () => {
+    localStorage.setItem('fatal-chess:install-dismissed', String(Date.now()));
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-test="install-guide"]')).toBeNull();
+
+    (el.querySelector('[data-test="open-install"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(el.querySelector('[data-test="install-guide"]')).not.toBeNull();
+  });
 });
