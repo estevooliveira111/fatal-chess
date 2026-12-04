@@ -1,4 +1,5 @@
 import { PieceType } from '../core/models';
+import { Burst, deathBursts, DeathStyle, deathStyle } from './gore';
 import { AnimationSpeed, SPEED_FACTOR, squareDistance, walkDuration } from './motion';
 
 /**
@@ -44,8 +45,8 @@ export const STYLE_TIMING: Record<AttackStyle, StyleTiming> = {
   cleave: { windupMs: 440, strikeMs: 240, impactAt: 0.55, baseHits: 1, reach: 0.6, recoverMs: 240 },
 };
 
-/** Duração da morte do alvo (a próxima etapa deixa isso bem mais violento). */
-export const DEATH_MS = 950;
+/** Duração da morte do alvo. */
+export const DEATH_MS = 1100;
 
 export interface DuelMove {
   from: string;
@@ -79,10 +80,15 @@ export interface DuelPlan {
   advanceStart: number;
   advanceMs: number;
   totalMs: number;
+  /** Sangue ligado? Sem sangue, nocaute com poeira e faíscas. */
+  blood: boolean;
+  death: DeathStyle;
+  /** Jatos de partículas (sangue, faíscas, brasas…) ao longo do duelo. */
+  bursts: Burst[];
 }
 
 /** Monta o duelo de uma captura. `null` se não houve captura ou se as animações estão desligadas. */
-export function planDuel(move: DuelMove, speed: AnimationSpeed = 'full'): DuelPlan | null {
+export function planDuel(move: DuelMove, speed: AnimationSpeed = 'full', blood = true): DuelPlan | null {
   if (!move.captured || speed === 'off') return null;
   const factor = SPEED_FACTOR[speed];
   const style = ATTACK_STYLES[move.piece];
@@ -112,6 +118,7 @@ export function planDuel(move: DuelMove, speed: AnimationSpeed = 'full'): DuelPl
   const advanceStart = Math.max(strikeStart + hits * strikeMs + recoverMs, deathStart + deathMs * 0.45);
   const advanceDistance = squareDistance(move.from, move.to) - approach;
   const advanceMs = advanceDistance > 0.01 ? walkDuration(move.piece, advanceDistance) * factor : 0;
+  const death = deathStyle(style, blood);
 
   return {
     attacker: move.piece,
@@ -132,6 +139,9 @@ export function planDuel(move: DuelMove, speed: AnimationSpeed = 'full'): DuelPl
     advanceStart,
     advanceMs,
     totalMs: Math.max(advanceStart + advanceMs, deathStart + deathMs),
+    blood,
+    death,
+    bursts: deathBursts(impacts, deathStart, deathMs, death, blood),
   };
 }
 

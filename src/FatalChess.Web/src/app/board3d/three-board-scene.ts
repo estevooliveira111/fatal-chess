@@ -7,6 +7,8 @@ import { BoardScene, SceneHighlights } from './board-scene';
 import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './characters';
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
 import { attackFrame, AttackFrame, DuelPlan, victimFrame } from '../combat/duel';
+import { cutHeight, deathFrame, DeathStyle } from '../combat/gore';
+import { GoreEffects } from './gore-effects';
 import { idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
@@ -92,8 +94,15 @@ interface DyingPiece {
   mesh: THREE.Object3D;
   start: number;
   duration: number;
-  /** Para onde a peça capturada é empurrada. */
+  /** Para onde a peça capturada é empurrada (para longe do atacante). */
   push: THREE.Vector3;
+  home: THREE.Vector3;
+  style: DeathStyle;
+  /** Parte de cima arrancada (decapitação/corte ao meio) e a altura do corte. */
+  severed: THREE.Group | null;
+  cutY: number;
+  /** Cópias dos materiais que ficam pretas (queimado). */
+  charred: THREE.MeshStandardMaterial[] | null;
 }
 
 /** Captura sendo encenada: o atacante vai até o alvo, golpeia e ocupa a casa. */
@@ -101,6 +110,10 @@ interface ActiveDuel {
   plan: DuelPlan;
   attacker: THREE.Object3D;
   victim: THREE.Object3D | null;
+  /** O alvo continua aqui mesmo depois de começar a morrer (os jatos saem dele). */
+  body: THREE.Object3D | null;
+  /** Próximo jato de partículas a soltar. */
+  nextBurst: number;
   start: number;
   origin: THREE.Vector3;
   strikeSpot: THREE.Vector3;
@@ -151,6 +164,8 @@ export class ThreeBoardScene implements BoardScene {
   private moving: MovingPiece[] = [];
   private dying: DyingPiece[] = [];
   private duels: ActiveDuel[] = [];
+  private readonly gore: GoreEffects;
+  private lastTime = 0;
   private readonly projectileGeometry = new THREE.SphereGeometry(0.09, 20, 14);
   private readonly projectileMaterial = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
   private celebrating: { square: string; until: number } | null = null;
@@ -233,6 +248,7 @@ export class ThreeBoardScene implements BoardScene {
     this.addTable();
     this.addBoard();
     this.scene.add(this.markers);
+    this.gore = new GoreEffects(this.scene, SQUARE_TOP);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
@@ -284,7 +300,7 @@ export class ThreeBoardScene implements BoardScene {
           // A peça capturada leva um susto, tomba e é empurrada para fora.
           previous.delete(move.to);
           const push = captured.position.clone().sub(mover.position).setY(0).normalize();
-          this.dying.push({ mesh: captured, start: now, duration: DYING_MS, push });
+          this.beginDeath(captured, now, DYING_MS, push, 'knockout');
         }
         // Walk: cada personagem anda do seu jeito até a casa de destino.
         const type = (mover.userData['rig'] as PieceRig).type;
@@ -325,7 +341,7 @@ export class ThreeBoardScene implements BoardScene {
   skipAnimations(): void {
     for (const move of this.moving) move.mesh.position.copy(move.to);
     this.moving = [];
-    for (const dead of this.dying) this.scene.remove(dead.mesh);
+    for (const dead of this.dying) this.removeDead(dead);
     this.dying = [];
     for (const duel of this.duels) this.endDuel(duel);
     this.duels = [];
@@ -358,7 +374,7 @@ export class ThreeBoardScene implements BoardScene {
     (attacker.userData['rig'] as PieceRig).override = 'fierce';
     if (victim) (victim.userData['rig'] as PieceRig).override = 'panic';
 
-    this.duels.push({ plan, attacker, victim, start: now, origin, strikeSpot, target: vectorAt(move.to), victimHome, projectile: null });
+    this.duels.push({ plan, attacker, victim, body: victim, nextBurst: 0, start: now, origin, strikeSpot, target: vectorAt(move.to), victimHome, projectile: null });
     this.celebrating = { square: move.to, until: now + plan.totalMs + 1400 };
     return true;
   }
@@ -410,9 +426,44 @@ export class ThreeBoardScene implements BoardScene {
 
       this.updateProjectile(duel, frame);
       this.updateVictim(duel, time, elapsed);
+      this.emitBursts(duel, elapsed);
       return true;
     });
     return poses;
+  }
+
+  /** Solta os jatos de partículas (sangue, faíscas…) que já chegaram na hora. */
+  private emitBursts(duel: ActiveDuel, elapsed: number): void {
+    const { bursts } = duel.plan;
+    while (duel.nextBurst < bursts.length && bursts[duel.nextBurst].at <= elapsed) {
+      const burst = bursts[duel.nextBurst++];
+      const body = duel.body;
+      const at = (body?.position ?? duel.victimHome).clone();
+      const away = duel.victimHome.clone().sub(duel.strikeSpot).setY(0);
+      if (away.lengthSq() === 0) away.set(0, 0, 1);
+      away.normalize();
+      if (burst.origin === 'ground') at.y = SQUARE_TOP + 0.03;
+      else if (burst.origin === 'cut') {
+        const dead = this.dying.find((d) => d.mesh === body);
+        at.y = SQUARE_TOP + (dead?.cutY ?? 0.5) * PIECE_SCALE * (body?.scale.y ?? 1);
+      } else at.y = SQUARE_TOP + 0.45 * PIECE_SCALE;
+      this.gore.emit(burst, at, away);
+    }
+  }
+
+  /** Começa a morte do alvo: prepara o corte (desmembramento) ou a carbonização. */
+  private beginDeath(mesh: THREE.Object3D, time: number, duration: number, push: THREE.Vector3, style: DeathStyle): void {
+    const rig = mesh.userData['rig'] as PieceRig;
+    rig.override = null;
+    const cutY = cutHeight(rig.type, style);
+    const severed = cutY !== null ? this.gore.sever(rig.body, rig.type, cutY) : null;
+    const charred = style === 'burned' ? this.gore.charrable(mesh) : null;
+    this.dying.push({ mesh, start: time, duration, push, home: mesh.position.clone().setY(SQUARE_TOP), style, severed, cutY: cutY ?? 0, charred });
+  }
+
+  private removeDead(dead: DyingPiece): void {
+    this.scene.remove(dead.mesh);
+    dead.charred?.forEach((material) => material.dispose());
   }
 
   /** Bola de fogo do feiticeiro: sai do alto do cajado e cai no alvo num arco. */
@@ -446,7 +497,7 @@ export class ThreeBoardScene implements BoardScene {
       // Daqui em diante a morte segue sozinha (e continua mesmo se o duelo for encerrado).
       duel.victim = null;
       rig.override = null;
-      this.dying.push({ mesh: victim, start: time, duration: duel.plan.deathMs, push: away });
+      this.beginDeath(victim, time, duel.plan.deathMs, away, duel.plan.death);
       return;
     }
 
@@ -505,6 +556,7 @@ export class ThreeBoardScene implements BoardScene {
         (Array.isArray(material) ? material : [material]).forEach((m) => m.dispose());
       }
     });
+    this.gore.dispose();
     this.textures.forEach((t) => t.dispose());
     this.environment.dispose();
     this.renderer.dispose();
@@ -728,7 +780,12 @@ export class ThreeBoardScene implements BoardScene {
     const body = new THREE.Group();
     body.scale.setScalar(PIECE_SCALE);
     group.add(body);
-    for (const part of kit.parts) body.add(mesh(part.geometry, part.material));
+    kit.parts.forEach((part, i) => {
+      const m = mesh(part.geometry, part.material);
+      // O torno (corpo principal) é dividido no desmembramento.
+      if (i === 0) m.userData['lathe'] = true;
+      body.add(m);
+    });
 
     const eyes = kit.face.eyes.map((eye, i) => {
       const m = mesh(kit.eye[i], 'eye');
@@ -1024,23 +1081,17 @@ export class ThreeBoardScene implements BoardScene {
       mesh.position.y = Math.abs(dy) < 0.001 ? goal : mesh.position.y + dy * 0.25;
     }
 
-    // Peças capturadas: susto, tombo e saem deslizando para fora do tabuleiro.
+    // Peças capturadas: morte violenta (empalado, esmagado, arremessado, queimado, cortado…).
     if (this.dying.length) {
       this.dying = this.dying.filter((dead) => {
-        const rig = dead.mesh.userData['rig'] as PieceRig;
         const t = dead.duration > 0 ? Math.min(1, (time - dead.start) / dead.duration) : 1;
-        rig.pose = { ...blendPose(rig.pose, t < 0.35 ? POSES.panic : POSES.sad, 0.25), mouth: t < 0.35 ? 'open' : 'frown' };
-        this.applyPose(rig, time, { x: 0, y: 0.4 }, false);
-        const fall = easeInOutCubic(Math.max(0, (t - 0.3) / 0.7));
-        dead.mesh.rotation.x = 0;
-        rig.body.rotation.x = -fall * (Math.PI / 2.2);
-        dead.mesh.position.addScaledVector(dead.push, fall * 0.03);
-        dead.mesh.position.y = SQUARE_TOP - fall * fall * 0.3;
-        dead.mesh.scale.setScalar(1 - fall * 0.85);
-        if (t >= 1) this.scene.remove(dead.mesh);
+        this.updateDeath(dead, time, t);
+        if (t >= 1) this.removeDead(dead);
         return t < 1;
       });
     }
+    this.gore.update(this.lastTime ? (time - this.lastTime) / 1000 : 0, time);
+    this.lastTime = time;
 
     // Marcadores de destino "respiram" de leve.
     if (this.markers.children.length) {
@@ -1056,6 +1107,29 @@ export class ThreeBoardScene implements BoardScene {
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateDeath(dead: DyingPiece, time: number, t: number): void {
+    const rig = dead.mesh.userData['rig'] as PieceRig;
+    const frame = deathFrame(dead.style, t);
+    const scared = t < 0.3;
+    rig.pose = { ...blendPose(rig.pose, scared ? POSES.panic : POSES.sad, 0.25), mouth: scared ? 'open' : 'frown' };
+    this.applyPose(rig, time, { x: 0, y: 0.4 }, false);
+    if (dead.severed) {
+      // O rosto foi junto com a cabeça: corrige o que a pose posiciona no espaço do corpo.
+      for (const part of [...rig.pupils, ...rig.brows]) if (part.parent === dead.severed) part.position.y -= dead.cutY;
+      dead.severed.position.set(0, dead.cutY + (frame.severed?.rise ?? 0) / PIECE_SCALE, -(frame.severed?.drift ?? 0) / PIECE_SCALE);
+      dead.severed.rotation.x = -(frame.severed?.spin ?? 0);
+    }
+
+    dead.mesh.position.copy(dead.home).addScaledVector(dead.push, frame.knock);
+    dead.mesh.position.y = SQUARE_TOP + frame.lift;
+    rig.body.rotation.x = -frame.fall;
+    rig.body.position.set(0, 0, 0);
+    const spread = 1 + (1 - frame.squash) * 0.6;
+    rig.body.scale.set(PIECE_SCALE * spread, PIECE_SCALE * frame.squash, PIECE_SCALE * spread);
+    dead.mesh.scale.setScalar(Math.max(0.0001, frame.scale));
+    if (dead.charred) this.gore.char(dead.charred, frame.char);
   }
 
   private resize(): void {
