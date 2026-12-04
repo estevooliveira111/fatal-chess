@@ -10,6 +10,7 @@ import { attackFrame, AttackFrame, DuelPlan, victimFrame } from '../combat/duel'
 import { cutHeight, deathFrame, DeathStyle } from '../combat/gore';
 import { initialQuality, QUALITY, QualityGovernor, QualityLevel } from '../combat/quality';
 import { GoreEffects } from './gore-effects';
+import { atlasLayout, frameTextureSize } from './texture-atlas';
 import { AnimationSpeed, idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
@@ -730,8 +731,9 @@ export class ThreeBoardScene implements BoardScene {
     frame.castShadow = true;
     this.scene.add(frame);
 
-    // Casas: madeira de verdade (veios), com variações para não parecer repetida.
-    const grains = [1, 2, 3, 4].map((seed) => this.woodTexture(seed, 0.9));
+    // Casas: madeira de verdade (veios), com variações para não parecer repetida. As quatro
+    // variações ficam num atlas só (uma imagem enviada à placa de vídeo).
+    const grains = this.woodAtlas([1, 2, 3, 4], 0.9);
     const geometry = new THREE.BoxGeometry(1, 0.1, 1);
     for (let index = 0; index < 64; index++) {
       const name = squareName(index);
@@ -754,37 +756,41 @@ export class ThreeBoardScene implements BoardScene {
     const size = 256;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-    const image = ctx.createImageData(size, size);
-    const random = seededRandom(seed);
-    const waves = Array.from({ length: 4 }, () => ({
-      freq: 0.01 + random() * 0.03,
-      phase: random() * Math.PI * 2,
-      amp: 1.5 + random() * 4,
-    }));
-    const rings = 0.08 + random() * 0.05;
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        let offset = 0;
-        for (const w of waves) offset += Math.sin(x * w.freq + w.phase + y * 0.004) * w.amp;
-        const grain = 0.5 + 0.5 * Math.sin((y + offset) * rings);
-        const fine = random() * 0.06;
-        const value = floor + (1 - floor) * (1 - grain ** 3 * 0.85) - fine;
-        const i = (y * size + x) * 4;
-        image.data[i] = image.data[i + 1] = image.data[i + 2] = Math.round(Math.min(1, value) * 255);
-        image.data[i + 3] = 255;
-      }
-    }
-    ctx.putImageData(image, 0, 0);
+    drawWood(canvas.getContext('2d')!, 0, 0, size, seed, floor);
     const texture = this.track(new THREE.CanvasTexture(canvas));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = this.anisotropy;
     return texture;
   }
 
+  /**
+   * Várias madeiras num atlas: uma imagem só; cada textura devolvida é um "recorte" (offset e
+   * repeat) que compartilha a mesma imagem na placa de vídeo.
+   */
+  private woodAtlas(seeds: number[], floor: number): THREE.Texture[] {
+    const cell = 256;
+    const { cols, rows, cells } = atlasLayout(seeds.length);
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * cell;
+    canvas.height = rows * cell;
+    const ctx = canvas.getContext('2d')!;
+    seeds.forEach((seed, i) => drawWood(ctx, (i % cols) * cell, Math.floor(i / cols) * cell, cell, seed, floor));
+    const atlas = this.track(new THREE.CanvasTexture(canvas));
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.anisotropy = this.anisotropy;
+    return cells.map((c) => {
+      const view = this.track(atlas.clone());
+      view.offset.set(c.offsetX, c.offsetY);
+      view.repeat.set(c.repeatX, c.repeatY);
+      return view;
+    });
+  }
+
   /** Tampo da moldura: nogueira, filete dourado em volta das casas e coordenadas a–h / 1–8. */
   private coordinatesTexture(): THREE.CanvasTexture {
-    const size = 2048;
+    // 2048 no degrau alto; 1024 em celular/aparelho modesto (4× menos memória de vídeo).
+    const size = frameTextureSize(this.governor.level);
+    const px = size / 2048;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d')!;
@@ -797,10 +803,10 @@ export class ThreeBoardScene implements BoardScene {
     for (let i = 0; i < 900; i++) {
       const y = random() * size;
       ctx.strokeStyle = `rgba(${random() < 0.5 ? '15,8,4' : '90,58,36'},${0.08 + random() * 0.14})`;
-      ctx.lineWidth = 1 + random() * 3;
+      ctx.lineWidth = (1 + random() * 3) * px;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      for (let x = 0; x <= size; x += 128) ctx.lineTo(x, y + Math.sin(x * 0.004 + i) * 6);
+      for (let x = 0; x <= size; x += 128 * px) ctx.lineTo(x, y + Math.sin(x * 0.004 / px + i) * 6 * px);
       ctx.stroke();
     }
 
@@ -1287,6 +1293,31 @@ function findSquare(object: THREE.Object3D | null): string | null {
 }
 
 /** Gerador pseudoaleatório com semente: a madeira sai igual em todo carregamento. */
+/** Desenha veios de madeira (tons claros) num quadrado do canvas, a partir de (x0, y0). */
+function drawWood(ctx: CanvasRenderingContext2D, x0: number, y0: number, size: number, seed: number, floor: number): void {
+  const image = ctx.createImageData(size, size);
+  const random = seededRandom(seed);
+  const waves = Array.from({ length: 4 }, () => ({
+    freq: 0.01 + random() * 0.03,
+    phase: random() * Math.PI * 2,
+    amp: 1.5 + random() * 4,
+  }));
+  const rings = 0.08 + random() * 0.05;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let offset = 0;
+      for (const w of waves) offset += Math.sin(x * w.freq + w.phase + y * 0.004) * w.amp;
+      const grain = 0.5 + 0.5 * Math.sin((y + offset) * rings);
+      const fine = random() * 0.06;
+      const value = floor + (1 - floor) * (1 - grain ** 3 * 0.85) - fine;
+      const i = (y * size + x) * 4;
+      image.data[i] = image.data[i + 1] = image.data[i + 2] = Math.round(Math.min(1, value) * 255);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, x0, y0);
+}
+
 function seededRandom(seed: number): () => number {
   let state = seed * 2654435761 || 1;
   return () => {
