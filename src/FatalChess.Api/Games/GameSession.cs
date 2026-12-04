@@ -13,6 +13,10 @@ public sealed class GameSession
     private ChessClock? _clock;
     /// <summary>Convite secreto de uso único (partida online esperando adversário). Some ao ser usado.</summary>
     private string? _inviteCode;
+    private BotLevel? _botLevel;
+    private Color _botColor;
+    /// <summary>1 enquanto o computador pensa (evita duas buscas para o mesmo lance).</summary>
+    private int _botThinking;
 
     public GameSession(string id, GameMode mode, DateTimeOffset now)
     {
@@ -78,8 +82,11 @@ public sealed class GameSession
         lock (_sync) return CheckTimeoutUnsafe(now);
     }
 
-    /// <summary>Coloca o criador da partida. Na partida local, o mesmo token controla as duas cores.</summary>
-    public (string Token, PlayerRole Role) SeatCreator(string nickname, ColorChoice choice)
+    /// <summary>
+    /// Coloca o criador da partida. Na partida local, o mesmo token controla as duas cores.
+    /// Contra o computador, a outra cadeira é dele (com um token que nunca sai do servidor).
+    /// </summary>
+    public (string Token, PlayerRole Role) SeatCreator(string nickname, ColorChoice choice, Engine.BotLevel botLevel = Engine.BotLevel.Medium)
     {
         lock (_sync)
         {
@@ -100,6 +107,17 @@ public sealed class GameSession
             var slot = new PlayerSlot(token, nickname);
             if (color == Color.White) _white = slot;
             else _black = slot;
+
+            if (Mode == GameMode.Bot)
+            {
+                _botLevel = botLevel;
+                _botColor = color.Opponent();
+                var bot = new PlayerSlot(Ids.NewToken(), BotName(botLevel));
+                if (color == Color.White) _black = bot;
+                else _white = bot;
+                return (token, color == Color.White ? PlayerRole.White : PlayerRole.Black);
+            }
+
             _inviteCode = Ids.NewToken();
             return (token, color == Color.White ? PlayerRole.White : PlayerRole.Black);
         }
@@ -144,21 +162,106 @@ public sealed class GameSession
             var error = CheckCanAct(token, requireTurn: true);
             if (error != ActionError.None) return error;
 
+            if (Mode == GameMode.Bot && _game.Current.SideToMove == _botColor) return ActionError.NotYourTurn;
             if (!_game.TryMove(uci, out _)) return ActionError.IllegalMove;
 
-            if (_clock is not null)
-            {
-                // O relógio começa depois do 1º lance de cada lado (como nos sites de xadrez).
-                var plies = _game.Moves.Count;
-                if (plies == 2) _clock.Start(Color.White, now);
-                else if (plies > 2) _clock.Press(now);
-            }
-
-            _drawOfferedBy = null;
-            Touch(now);
+            AfterMoveUnsafe(now);
             return ActionError.None;
         }
     }
+
+    /// <summary>Força do computador (null se a partida não é contra ele).</summary>
+    public BotLevel? BotLevel
+    {
+        get
+        {
+            lock (_sync) return _botLevel;
+        }
+    }
+
+    /// <summary>É a vez do computador jogar?</summary>
+    public bool IsBotTurn
+    {
+        get
+        {
+            lock (_sync) return IsBotTurnUnsafe;
+        }
+    }
+
+    private bool IsBotTurnUnsafe => Mode == GameMode.Bot && !_game.IsOver && _game.Current.SideToMove == _botColor;
+
+    /// <summary>
+    /// Reserva a vez do computador e devolve uma cópia da partida para ele pensar fora do lock
+    /// (assim ninguém fica esperando a busca para ler o estado). Null se não é a vez dele ou se
+    /// ele já está pensando. Depois chame <see cref="ApplyBotMove"/> (que libera a vez) ou, se desistir,
+    /// <see cref="ReleaseBotTurn"/>.
+    /// </summary>
+    public (Game Snapshot, BotLevel Level)? ClaimBotTurn(DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            CheckTimeoutUnsafe(now);
+            if (!IsBotTurnUnsafe || _botThinking != 0) return null;
+            _botThinking = 1;
+
+            var copy = new Game(_game.StartPosition);
+            foreach (var move in _game.Moves) copy.TryMove(move.From, move.To, move.Promotion, out _);
+            return (copy, _botLevel!.Value);
+        }
+    }
+
+    public void ReleaseBotTurn()
+    {
+        lock (_sync) _botThinking = 0;
+    }
+
+    /// <summary>
+    /// Joga o lance escolhido pelo computador, se a partida ainda está onde ele pensou
+    /// (<paramref name="plies"/> lances). Retorna true se o lance entrou.
+    /// </summary>
+    public bool ApplyBotMove(Move move, int plies, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            CheckTimeoutUnsafe(now);
+            if (!IsBotTurnUnsafe || _game.Moves.Count != plies) return false;
+            if (!_game.TryMove(move.From, move.To, move.Promotion, out _)) return false;
+
+            _botThinking = 0;
+            AfterMoveUnsafe(now);
+            return true;
+        }
+    }
+
+    /// <summary>O último lance (do adversário do computador) foi uma captura?</summary>
+    public bool LastMoveWasCapture
+    {
+        get
+        {
+            lock (_sync) return _game.Moves.Count > 0 && _game.Moves[^1].IsCapture;
+        }
+    }
+
+    private void AfterMoveUnsafe(DateTimeOffset now)
+    {
+        if (_clock is not null)
+        {
+            // O relógio começa depois do 1º lance de cada lado (como nos sites de xadrez).
+            var plies = _game.Moves.Count;
+            if (plies == 2) _clock.Start(Color.White, now);
+            else if (plies > 2) _clock.Press(now);
+        }
+
+        _drawOfferedBy = null;
+        Touch(now);
+    }
+
+    private static string BotName(BotLevel level) => level switch
+    {
+        Engine.BotLevel.Easy => "Computador (fácil)",
+        Engine.BotLevel.Medium => "Computador (médio)",
+        _ => "Computador (difícil)",
+    };
 
     public ActionError Resign(string token, DateTimeOffset now)
     {
@@ -184,13 +287,24 @@ public sealed class GameSession
             if (error != ActionError.None) return error;
 
             var color = ColorActingFor(token);
-            if (Mode == GameMode.Local || _drawOfferedBy == color.Opponent()) _game.AgreeDraw();
+            if (Mode == GameMode.Bot)
+            {
+                // O computador só aceita quando está perdendo.
+                var eval = Bot.Evaluate(_game.Current);
+                var botEval = _game.Current.SideToMove == _botColor ? eval : -eval;
+                if (botEval > -BotAcceptsDrawBelow) return ActionError.DrawDeclined;
+                _game.AgreeDraw();
+            }
+            else if (Mode == GameMode.Local || _drawOfferedBy == color.Opponent()) _game.AgreeDraw();
             else _drawOfferedBy = color;
 
             Touch(now);
             return ActionError.None;
         }
     }
+
+    /// <summary>Desvantagem (em centipeões) a partir da qual o computador aceita empate.</summary>
+    public const int BotAcceptsDrawBelow = 200;
 
     public ActionError AcceptDraw(string token, DateTimeOffset now) => RespondDraw(token, now, accept: true);
 
@@ -246,7 +360,9 @@ public sealed class GameSession
                 _drawOfferedBy,
                 _clock?.ToDto(now),
                 Version,
-                _inviteCode);
+                _inviteCode,
+                _botLevel,
+                _botLevel is null ? null : _botColor);
         }
     }
 

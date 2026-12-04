@@ -13,7 +13,8 @@ public static class GameEndpoints
 
         games.MapPost("/", (CreateGameRequest request, GameService service) =>
         {
-            if (request.Minutes is < 1 or > 180 || request.IncrementSeconds is < 0 or > 60)
+            if (request.Minutes is < 1 or > 180 || request.IncrementSeconds is < 0 or > 60
+                || !Enum.IsDefined(request.Mode) || request.Level is { } level && !Enum.IsDefined(level))
                 return Error(ActionError.InvalidRequest);
 
             var response = service.Create(request);

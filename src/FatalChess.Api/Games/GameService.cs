@@ -5,7 +5,8 @@ public sealed class GameService(
     GameStore store,
     TimeProvider time,
     IGameNotifier notifier,
-    Microsoft.Extensions.Options.IOptions<GameExpirationOptions>? options = null)
+    Microsoft.Extensions.Options.IOptions<GameExpirationOptions>? options = null,
+    BotRunner? bot = null)
 {
     private readonly int _maxActiveGames = options?.Value.MaxActiveGames ?? new GameExpirationOptions().MaxActiveGames;
 
@@ -22,7 +23,10 @@ public sealed class GameService(
         if (request.Minutes is { } minutes)
             session.ConfigureClock(TimeSpan.FromMinutes(minutes), TimeSpan.FromSeconds(request.IncrementSeconds ?? 0));
 
-        var (token, role) = session.SeatCreator(CleanNickname(request.Nickname), request.Color);
+        var (token, role) = session.SeatCreator(CleanNickname(request.Nickname), request.Color,
+            request.Level ?? Engine.BotLevel.Medium);
+        // Computador de brancas: já começa pensando no 1º lance.
+        bot?.Schedule(session);
         return new JoinResponse(session.Id, token, role, session.ToState(Now));
     }
 
@@ -49,8 +53,13 @@ public sealed class GameService(
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out GameSession? session) =>
         store.TryGet(id, out session) && session.RoleOf(token) != PlayerRole.None;
 
-    public Task<(GameStateDto? State, ActionError Error)> MoveAsync(string id, string token, string uci) =>
-        ActAsync(id, session => session.TryMove(token, uci, Now));
+    public async Task<(GameStateDto? State, ActionError Error)> MoveAsync(string id, string token, string uci)
+    {
+        var outcome = await ActAsync(id, session => session.TryMove(token, uci, Now));
+        // Contra o computador: a resposta dele vem depois, pelo tempo real (GameUpdated).
+        if (outcome.Error == ActionError.None && bot is not null && store.TryGet(id, out var session)) bot.Schedule(session);
+        return outcome;
+    }
 
     public Task<(GameStateDto? State, ActionError Error)> ResignAsync(string id, string token) =>
         ActAsync(id, session => session.Resign(token, Now));

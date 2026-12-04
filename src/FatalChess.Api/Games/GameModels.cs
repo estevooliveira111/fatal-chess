@@ -7,6 +7,9 @@ public enum GameMode
 
     /// <summary>Dois navegadores via link de convite.</summary>
     Online,
+
+    /// <summary>Contra o computador (a IA joga a outra cor no servidor).</summary>
+    Bot,
 }
 
 public enum PlayerRole
@@ -42,6 +45,7 @@ public enum ActionError
     ServerFull,
     InvalidInvite,
     TooManyAttempts,
+    DrawDeclined,
 }
 
 public static class ActionErrorMessages
@@ -59,6 +63,7 @@ public static class ActionErrorMessages
         ActionError.ServerFull => "Servidor cheio no momento. Tente de novo em alguns minutos.",
         ActionError.InvalidInvite => "Convite inválido ou já usado.",
         ActionError.TooManyAttempts => "Muitas tentativas erradas. Espere alguns minutos.",
+        ActionError.DrawDeclined => "O computador recusou o empate.",
         _ => "",
     };
 }

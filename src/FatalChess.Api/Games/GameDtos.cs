@@ -7,7 +7,9 @@ public sealed record CreateGameRequest(
     string? Nickname = null,
     ColorChoice Color = ColorChoice.Random,
     int? Minutes = null,
-    int? IncrementSeconds = null);
+    int? IncrementSeconds = null,
+    /// <summary>Força do computador (só no modo Bot; padrão: médio).</summary>
+    BotLevel? Level = null);
 
 /// <summary>Entrar pelo convite secreto: só o apelido (o código vai na URL da API).</summary>
 public sealed record JoinRequest(string? Nickname = null);
@@ -37,7 +39,11 @@ public sealed record GameStateDto(
     ClockDto? Clock,
     int Version,
     /// <summary>Código secreto do convite enquanto espera o adversário (só jogadores recebem o estado).</summary>
-    string? InviteCode = null);
+    string? InviteCode = null,
+    /// <summary>Força do computador nas partidas contra ele.</summary>
+    BotLevel? BotLevel = null,
+    /// <summary>Cor do computador nas partidas contra ele.</summary>
+    Color? BotColor = null);
 
 /// <summary>Último lance, com as peças envolvidas (a Etapa 2 usa isso para escolher a animação).</summary>
 public sealed record LastMoveDto(string From, string To, string Uci, string San, PieceType Piece, PieceType? Captured);

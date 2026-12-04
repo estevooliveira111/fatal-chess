@@ -41,6 +41,8 @@ builder.Services.AddSignalR(options =>
     options.MaximumReceiveMessageSize = 16 * 1024;
 }).AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
+builder.Services.Configure<BotOptions>(builder.Configuration.GetSection(BotOptions.Section));
+builder.Services.AddSingleton<BotRunner>();
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddSingleton<FailedAttempts>();
 builder.Services.Configure<GameExpirationOptions>(builder.Configuration.GetSection(GameExpirationOptions.Section));
