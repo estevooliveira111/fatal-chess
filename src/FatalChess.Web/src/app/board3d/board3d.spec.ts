@@ -17,8 +17,12 @@ class FakeScene implements BoardScene {
   setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel?: DuelPlan | null): void {
     this.positions.push({ pieces, move, duel: duel ?? null });
   }
+  finishers: { plan: DuelPlan; delayMs: number }[] = [];
   skipAnimations(): void {
     this.skips++;
+  }
+  playFinisher(plan: DuelPlan, delayMs: number): void {
+    this.finishers.push({ plan, delayMs });
   }
   setHighlights(highlights: SceneHighlights): void {
     this.highlights = highlights;
@@ -154,6 +158,55 @@ describe('Board3d', () => {
     await fixture.whenStable();
 
     expect(scene.positions.at(-1)!.duel).toEqual(expect.objectContaining({ victimSquare: 'd5' }));
+  });
+
+  it('xeque-mate: depois do lance, a peça que deu o mate executa o rei', async () => {
+    const { fixture, scene } = await render({ fen: '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1' });
+
+    fixture.componentRef.setInput('lastMove', { from: 'a1', to: 'a8', piece: 'rook', captured: null });
+    fixture.componentRef.setInput('checkSquare', 'g8');
+    fixture.componentRef.setInput('checkmate', true);
+    fixture.componentRef.setInput('fen', 'R5k1/5ppp/8/8/8/8/8/6K1 b - - 1 1');
+    await fixture.whenStable();
+
+    expect(scene.finishers.length).toBe(1);
+    const { plan, delayMs } = scene.finishers[0];
+    expect(plan).toEqual(expect.objectContaining({ finisher: true, attacker: 'rook', victim: 'king', from: 'a8', to: 'a8', victimSquare: 'g8' }));
+    // Espera a torre terminar de andar até a8 antes de executar.
+    expect(delayMs).toBeGreaterThan(0);
+  });
+
+  it('mate com captura: a execução espera o duelo acabar', async () => {
+    const { fixture, scene } = await render({ fen: 'r5k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1' });
+
+    fixture.componentRef.setInput('lastMove', { from: 'a1', to: 'a8', piece: 'rook', captured: 'rook' });
+    fixture.componentRef.setInput('checkSquare', 'g8');
+    fixture.componentRef.setInput('checkmate', true);
+    fixture.componentRef.setInput('fen', 'R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1');
+    await fixture.whenStable();
+
+    const duel = scene.positions.at(-1)!.duel!;
+    expect(duel.victim).toBe('rook');
+    expect(scene.finishers[0].delayMs).toBe(duel.totalMs);
+  });
+
+  it('carregar uma partida já terminada em mate não reencena a execução', async () => {
+    const { fixture, scene } = await render({ fen: 'R5k1/5ppp/8/8/8/8/8/6K1 b - - 1 1' });
+    fixture.componentRef.setInput('lastMove', { from: 'a1', to: 'a8', piece: 'rook', captured: null });
+    fixture.componentRef.setInput('checkSquare', 'g8');
+    fixture.componentRef.setInput('checkmate', true);
+    await fixture.whenStable();
+    expect(scene.finishers.length).toBe(0);
+  });
+
+  it('sem sangue, o duelo e a execução vêm limpos', async () => {
+    const { fixture, scene } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1' });
+    fixture.componentRef.setInput('blood', false);
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+
+    expect(scene.positions.at(-1)!.duel).toEqual(expect.objectContaining({ blood: false, death: 'knockout' }));
   });
 
   it('libera a cena ao sair', async () => {

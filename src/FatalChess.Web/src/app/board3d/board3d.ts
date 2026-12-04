@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  untracked,
   DestroyRef,
   effect,
   ElementRef,
@@ -13,8 +14,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseFenBoard, pieceGlyph, squareIndex } from '../core/chess';
-import { DuelPlan, planDuel } from '../combat/duel';
-import { AnimationSpeed } from '../combat/motion';
+import { DuelPlan, planDuel, planFinisher } from '../combat/duel';
+import { AnimationSpeed, squareDistance, walkDuration } from '../combat/motion';
 import { Color, Piece, PieceType } from '../core/models';
 import { BOARD_SCENE_FACTORY, BoardScene } from './board-scene';
 
@@ -42,6 +43,10 @@ export class Board3d {
   /** Último lance do servidor. Com `piece`/`captured`, a captura vira duelo. */
   readonly lastMove = input<BoardMove | null>(null);
   readonly animationSpeed = input<AnimationSpeed>('full');
+  /** Sangue e desmembramento (desligado: nocaute com faíscas e poeira). */
+  readonly blood = input(true);
+  /** A posição é xeque-mate: depois do lance, o rei é executado. */
+  readonly checkmate = input(false);
   readonly checkSquare = input<string | null>(null);
   readonly interactive = input(true);
 
@@ -104,10 +109,23 @@ export class Board3d {
       this.pendingPromotion.set(null);
       if (!scene) return;
       const move = previousFen !== null && previousFen !== fen ? this.lastMove() : null;
-      const duel = move ? duelFor(move, previousPieces, this.animationSpeed()) : null;
+      untracked(() => {
+        const speed = this.animationSpeed();
+        const blood = this.blood();
+        const duel = move ? duelFor(move, previousPieces, speed, blood) : null;
+        scene.setPosition(pieces, move && speed !== 'off' ? move : null, duel);
+
+        // Xeque-mate: quem deu o mate executa o rei depois de terminar o próprio lance.
+        const king = this.checkSquare();
+        const mater = move ? pieces[squareIndex(move.to)] : null;
+        if (move && mater && king && this.checkmate()) {
+          const finisher = planFinisher({ square: move.to, piece: mater.type }, king, speed, blood);
+          const delay = duel?.totalMs ?? walkDuration(mater.type, squareDistance(move.from, move.to), speed);
+          if (finisher) scene.playFinisher(finisher, delay);
+        }
+      });
       previousFen = fen;
       previousPieces = pieces;
-      scene.setPosition(pieces, move && this.animationSpeed() !== 'off' ? move : null, duel);
     });
 
     effect(() => {
@@ -174,8 +192,8 @@ export interface BoardMove {
 }
 
 /** Duelo da captura (se houve). En passant: o destino estava vazio antes do lance. */
-function duelFor(move: BoardMove, before: readonly (Piece | null)[] | null, speed: AnimationSpeed): DuelPlan | null {
+function duelFor(move: BoardMove, before: readonly (Piece | null)[] | null, speed: AnimationSpeed, blood: boolean): DuelPlan | null {
   if (!move.piece || !move.captured) return null;
   const enPassant = move.piece === 'pawn' && !!before && before[squareIndex(move.to)] === null;
-  return planDuel({ from: move.from, to: move.to, piece: move.piece, captured: move.captured, enPassant }, speed);
+  return planDuel({ from: move.from, to: move.to, piece: move.piece, captured: move.captured, enPassant }, speed, blood);
 }

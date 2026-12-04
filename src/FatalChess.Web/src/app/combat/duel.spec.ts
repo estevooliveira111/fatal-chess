@@ -1,5 +1,5 @@
 import { PieceType } from '../core/models';
-import { ATTACK_STYLES, attackFrame, DuelPlan, planDuel, victimFrame } from './duel';
+import { ATTACK_STYLES, attackFrame, DuelPlan, planDuel, planFinisher, victimFrame } from './duel';
 
 const ATTACKERS: PieceType[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 const TARGETS: PieceType[] = ['pawn', 'knight', 'bishop', 'rook', 'queen'];
@@ -174,5 +174,43 @@ describe('victimFrame', () => {
     expect(dying.hitsTaken).toBe(2);
     expect(dying.death).toBeCloseTo(0.5, 5);
     expect(victimFrame(d, d.deathStart + d.deathMs).phase).toBe('gone');
+  });
+});
+
+describe('planFinisher (xeque-mate)', () => {
+  it('a peça que deu o mate vai até o rei, executa e volta para a casa dela', () => {
+    const d = planFinisher({ square: 'h7', piece: 'queen' }, 'g8')!;
+    expect(d.finisher).toBe(true);
+    expect(d.attacker).toBe('queen');
+    expect(d.victim).toBe('king');
+    expect(d.from).toBe('h7');
+    expect(d.to).toBe('h7');
+    expect(d.victimSquare).toBe('g8');
+    expect(d.advanceMs).toBeGreaterThan(0);
+    expect(attackFrame(d, d.totalMs + 1).phase).toBe('done');
+  });
+
+  it('o rei é decapitado, com mais sangue e mais devagar que num duelo comum', () => {
+    const finisher = planFinisher({ square: 'e5', piece: 'rook' }, 'e8')!;
+    const duel = planDuel({ from: 'e5', to: 'e8', piece: 'rook', captured: 'queen' })!;
+    expect(finisher.death).toBe('beheaded');
+    expect(finisher.deathMs).toBeGreaterThan(duel.deathMs);
+    const blood = (d: DuelPlan) => d.bursts.filter((b) => b.kind === 'blood').reduce((sum, b) => sum + b.count, 0);
+    expect(blood(finisher)).toBeGreaterThan(blood(duel) * 1.5);
+  });
+
+  it('sem sangue, o rei só tomba; com animação desligada, não há execução', () => {
+    const clean = planFinisher({ square: 'e5', piece: 'rook' }, 'e8', 'full', false)!;
+    expect(clean.death).toBe('knockout');
+    expect(clean.bursts.some((b) => b.kind === 'blood')).toBe(false);
+    expect(planFinisher({ square: 'e5', piece: 'rook' }, 'e8', 'off')).toBeNull();
+  });
+
+  it('qualquer peça pode dar o mate (até o peão)', () => {
+    for (const piece of ATTACKERS.filter((p) => p !== 'king')) {
+      const d = planFinisher({ square: 'f7', piece }, 'g8')!;
+      expect(d.style).toBe(ATTACK_STYLES[piece]);
+      expect(d.hits).toBeGreaterThanOrEqual(2);
+    }
   });
 });

@@ -17,6 +17,11 @@ export interface BoardScene {
    * Uma posição nova termina na hora qualquer animação anterior (o tabuleiro nunca fica para trás).
    */
   setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel?: DuelPlan | null): void;
+  /**
+   * Xeque-mate: depois de `delayMs` (o lance do mate terminar), a peça que deu o mate executa
+   * o rei. O estado do jogo não muda — é só a encenação final.
+   */
+  playFinisher(plan: DuelPlan, delayMs: number): void;
   /** Termina na hora todas as animações em andamento (botão "Pular"). */
   skipAnimations(): void;
   setHighlights(highlights: SceneHighlights): void;

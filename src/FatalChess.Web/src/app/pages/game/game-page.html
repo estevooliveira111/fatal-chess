@@ -26,6 +26,7 @@
           [legalMoves]="legalMoves()"
           [lastMove]="state.lastMove"
           [checkSquare]="state.checkSquare"
+          [checkmate]="state.status === 'checkmate'"
           [interactive]="client.canMove()"
           (move)="client.move($event)"
         />

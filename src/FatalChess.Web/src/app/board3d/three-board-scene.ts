@@ -114,6 +114,8 @@ interface ActiveDuel {
   body: THREE.Object3D | null;
   /** Próximo jato de partículas a soltar. */
   nextBurst: number;
+  /** Próximo golpe (a câmera treme nos golpes pesados). */
+  nextImpact: number;
   start: number;
   origin: THREE.Vector3;
   strikeSpot: THREE.Vector3;
@@ -165,6 +167,10 @@ export class ThreeBoardScene implements BoardScene {
   private dying: DyingPiece[] = [];
   private duels: ActiveDuel[] = [];
   private readonly gore: GoreEffects;
+  private pendingFinisher: { plan: DuelPlan; at: number } | null = null;
+  /** Tremor da câmera (decai sozinho). */
+  private shake = 0;
+  private readonly shakeOffset = new THREE.Vector3();
   private lastTime = 0;
   private readonly projectileGeometry = new THREE.SphereGeometry(0.09, 20, 14);
   private readonly projectileMaterial = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
@@ -281,6 +287,7 @@ export class ThreeBoardScene implements BoardScene {
   setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel: DuelPlan | null = null): void {
     // O tabuleiro nunca fica para trás: o que ainda estava sendo encenado termina na hora.
     this.skipAnimations();
+    this.setMood(null);
     const previous = new Map(this.pieces);
     this.pieces.clear();
     const now = performance.now();
@@ -339,6 +346,18 @@ export class ThreeBoardScene implements BoardScene {
   }
 
   skipAnimations(): void {
+    const pending = this.pendingFinisher;
+    this.pendingFinisher = null;
+    if (pending) {
+      // Pular o mate: vai direto para o fim (rei executado, vencedores orgulhosos).
+      const king = this.pieces.get(pending.plan.victimSquare);
+      const mater = this.pieces.get(pending.plan.from);
+      if (king && mater) {
+        this.pieces.delete(pending.plan.victimSquare);
+        this.scene.remove(king);
+        this.setMood(colorOf(mater), 'proud', 'sad');
+      }
+    }
     for (const move of this.moving) move.mesh.position.copy(move.to);
     this.moving = [];
     for (const dead of this.dying) this.removeDead(dead);
@@ -364,7 +383,12 @@ export class ThreeBoardScene implements BoardScene {
     if (victim) previous.delete(plan.victimSquare);
     attacker.userData['square'] = move.to;
     this.pieces.set(move.to, attacker);
+    this.launchDuel(plan, attacker, victim, now);
+    return true;
+  }
 
+  /** Põe o duelo para rodar: calcula onde o atacante para e marca as expressões. */
+  private launchDuel(plan: DuelPlan, attacker: THREE.Object3D, victim: THREE.Object3D | null, now: number): void {
     const origin = attacker.position.clone().setY(SQUARE_TOP);
     const victimHome = victim ? victim.position.clone().setY(SQUARE_TOP) : vectorAt(plan.victimSquare);
     const toVictim = victimHome.clone().sub(origin);
@@ -374,14 +398,35 @@ export class ThreeBoardScene implements BoardScene {
     (attacker.userData['rig'] as PieceRig).override = 'fierce';
     if (victim) (victim.userData['rig'] as PieceRig).override = 'panic';
 
-    this.duels.push({ plan, attacker, victim, body: victim, nextBurst: 0, start: now, origin, strikeSpot, target: vectorAt(move.to), victimHome, projectile: null });
-    this.celebrating = { square: move.to, until: now + plan.totalMs + 1400 };
-    return true;
+    this.duels.push({ plan, attacker, victim, body: victim, nextBurst: 0, nextImpact: 0, start: now, origin, strikeSpot, target: vectorAt(plan.to), victimHome, projectile: null });
+    if (!plan.finisher) this.celebrating = { square: plan.to, until: now + plan.totalMs + 1400 };
+  }
+
+  playFinisher(plan: DuelPlan, delayMs: number): void {
+    this.pendingFinisher = { plan, at: performance.now() + delayMs };
+  }
+
+  /** Começa a execução do rei (quando o lance do mate terminou de ser encenado). */
+  private startFinisher(plan: DuelPlan, now: number): void {
+    const attacker = this.pieces.get(plan.from);
+    const king = this.pieces.get(plan.victimSquare);
+    if (!attacker || !king) return;
+    this.pieces.delete(plan.victimSquare);
+    this.setMood(colorOf(attacker), 'happy', 'scared');
+    this.launchDuel(plan, attacker, king, now);
+  }
+
+  /** Vencedores e perdedores reagem juntos (null = cada um volta às regras de sempre). */
+  private setMood(winner: Color | null, winners: Expression | null = null, losers: Expression | null = null): void {
+    for (const mesh of this.pieces.values()) {
+      (mesh.userData['rig'] as PieceRig).override = winner === null ? null : colorOf(mesh) === winner ? winners : losers;
+    }
   }
 
   private endDuel(duel: ActiveDuel): void {
     duel.attacker.position.copy(duel.target);
     (duel.attacker.userData['rig'] as PieceRig).override = null;
+    if (duel.plan.finisher) this.setMood(colorOf(duel.attacker), 'proud', 'sad');
     if (duel.victim) this.scene.remove(duel.victim);
     if (duel.projectile) this.scene.remove(duel.projectile);
     duel.victim = null;
@@ -427,6 +472,11 @@ export class ThreeBoardScene implements BoardScene {
       this.updateProjectile(duel, frame);
       this.updateVictim(duel, time, elapsed);
       this.emitBursts(duel, elapsed);
+      while (duel.nextImpact < plan.impacts.length && plan.impacts[duel.nextImpact] <= elapsed) {
+        duel.nextImpact++;
+        const heavy = plan.style === 'smash' || plan.style === 'cleave' || plan.style === 'charge';
+        this.shake = Math.max(this.shake, plan.finisher ? 0.16 : heavy ? 0.06 : 0.025);
+      }
       return true;
     });
     return poses;
@@ -1020,6 +1070,11 @@ export class ThreeBoardScene implements BoardScene {
       });
     }
 
+    const finisher = this.pendingFinisher;
+    if (finisher && time >= finisher.at && !this.duels.length && !this.moving.length) {
+      this.pendingFinisher = null;
+      this.startFinisher(finisher.plan, time);
+    }
     const duelPoses = this.updateDuels(time);
 
     if (this.celebrating && time > this.celebrating.until) this.celebrating = null;
@@ -1106,7 +1161,17 @@ export class ThreeBoardScene implements BoardScene {
     }
 
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    // Tremor nos golpes: desloca a câmera só durante o desenho deste quadro.
+    if (this.shake > 0.002) {
+      this.shakeOffset.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+      this.camera.position.add(this.shakeOffset);
+      this.renderer.render(this.scene, this.camera);
+      this.camera.position.sub(this.shakeOffset);
+      this.shake *= 0.88;
+    } else {
+      this.shake = 0;
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private updateDeath(dead: DyingPiece, time: number, t: number): void {
@@ -1148,6 +1213,10 @@ export class ThreeBoardScene implements BoardScene {
 function setWeapon(rig: PieceRig, value: number): void {
   if (rig.swingAxis === 'x') rig.weapon.rotation.set(value * 1.05, 0, -0.18);
   else rig.weapon.rotation.set(0, 0, -value * 0.35);
+}
+
+function colorOf(mesh: THREE.Object3D): Color {
+  return String(mesh.userData['key']).startsWith('white') ? 'white' : 'black';
 }
 
 function vectorAt(square: string): THREE.Vector3 {

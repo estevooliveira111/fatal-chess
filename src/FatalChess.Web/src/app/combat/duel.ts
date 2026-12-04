@@ -85,6 +85,8 @@ export interface DuelPlan {
   death: DeathStyle;
   /** Jatos de partículas (sangue, faíscas, brasas…) ao longo do duelo. */
   bursts: Burst[];
+  /** Execução do rei no xeque-mate (o atacante volta para a casa dele no fim). */
+  finisher: boolean;
 }
 
 /** Monta o duelo de uma captura. `null` se não houve captura ou se as animações estão desligadas. */
@@ -142,6 +144,47 @@ export function planDuel(move: DuelMove, speed: AnimationSpeed = 'full', blood =
     blood,
     death,
     bursts: deathBursts(impacts, deathStart, deathMs, death, blood),
+    finisher: false,
+  };
+}
+
+/** A execução é mais longa e mais sangrenta que um duelo comum. */
+export const FINISHER_DEATH_FACTOR = 1.6;
+
+/**
+ * Xeque-mate: a peça que deu o mate vai até o rei, executa (decapitação; sem sangue, o rei
+ * tomba) e volta para a casa dela. O rei não sai do estado do jogo — é só a encenação final.
+ */
+export function planFinisher(
+  mater: { square: string; piece: PieceType },
+  kingSquare: string,
+  speed: AnimationSpeed = 'full',
+  blood = true,
+): DuelPlan | null {
+  const base = planDuel({ from: mater.square, to: kingSquare, piece: mater.piece, captured: 'king' }, speed, blood);
+  if (!base) return null;
+  const factor = SPEED_FACTOR[speed];
+  const approach = Math.max(0, squareDistance(mater.square, kingSquare) - base.strikeDistance);
+  const deathMs = base.deathMs * FINISHER_DEATH_FACTOR;
+  const death: DeathStyle = blood ? 'beheaded' : 'knockout';
+  const strikeEnd = base.approachMs + base.windupMs + base.hits * base.strikeMs;
+  const advanceStart = Math.max(strikeEnd + base.recoverMs, base.deathStart + deathMs * 0.6);
+  const advanceMs = approach > 0.01 ? walkDuration(mater.piece, approach) * factor : 0;
+  // Chafariz final: o dobro de sangue saindo do pescoço do rei.
+  const bursts = deathBursts(base.impacts, base.deathStart, deathMs, death, blood).map((b) =>
+    b.origin === 'cut' ? { ...b, count: b.count * 2 } : b,
+  );
+  if (blood) bursts.push({ at: base.deathStart + deathMs * 0.4, kind: 'blood', count: 60, speed: 3, spread: 1, origin: 'ground' });
+  return {
+    ...base,
+    to: mater.square,
+    death,
+    deathMs,
+    advanceStart,
+    advanceMs,
+    totalMs: Math.max(advanceStart + advanceMs, base.deathStart + deathMs),
+    bursts: bursts.sort((a, b) => a.at - b.at),
+    finisher: true,
   };
 }
 
