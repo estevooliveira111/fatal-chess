@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CombatAudio } from '../audio/combat-audio';
 import { DuelPlan, planDuel } from '../combat/duel';
 import { Piece } from '../core/models';
 import { BOARD_SCENE_FACTORY, BoardScene, SceneHighlights } from './board-scene';
@@ -267,6 +268,29 @@ describe('Board3d', () => {
 
     expect(scene.positions.at(-1)).toEqual(expect.objectContaining({ move: null, duel: null }));
     expect(el.querySelector('[data-test="skip-animation"]')).toBeNull();
+  });
+
+  it('som: o duelo e a execução tocam junto com a cena; pular corta o som', async () => {
+    const { fixture, el } = await render({ fen: 'r5k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1' });
+    const audio = TestBed.inject(CombatAudio);
+    const play = vi.spyOn(audio, 'playDuel').mockImplementation(() => undefined);
+    const stop = vi.spyOn(audio, 'stop').mockImplementation(() => undefined);
+
+    fixture.componentRef.setInput('lastMove', { from: 'a1', to: 'a8', piece: 'rook', captured: 'rook' });
+    fixture.componentRef.setInput('checkSquare', 'g8');
+    fixture.componentRef.setInput('checkmate', true);
+    fixture.componentRef.setInput('fen', 'R5k1/5ppp/8/8/8/8/8/6K1 b - - 0 1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(play.mock.calls[0][0]).toEqual(expect.objectContaining({ attacker: 'rook', victim: 'rook' }));
+    expect(play.mock.calls[1][0]).toEqual(expect.objectContaining({ finisher: true }));
+    expect(play.mock.calls[1][1]).toBe(play.mock.calls[0][0].totalMs);
+
+    const stopsBefore = stop.mock.calls.length;
+    (el.querySelector('[data-test="skip-animation"]') as HTMLButtonElement).click();
+    expect(stop.mock.calls.length).toBe(stopsBefore + 1);
   });
 
   it('libera a cena ao sair', async () => {

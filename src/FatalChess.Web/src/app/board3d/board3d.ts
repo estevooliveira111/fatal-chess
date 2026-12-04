@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseFenBoard, pieceGlyph, squareIndex } from '../core/chess';
+import { CombatAudio } from '../audio/combat-audio';
 import { AnimationQueue, stageFor, StagedAnimation } from '../combat/animation-queue';
 import { DuelPlan, planDuel, planFinisher } from '../combat/duel';
 import { AnimationSpeed, squareDistance, walkDuration } from '../combat/motion';
@@ -65,6 +66,7 @@ export class Board3d {
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly createScene = inject(BOARD_SCENE_FACTORY);
+  private readonly audio = inject(CombatAudio);
   private readonly scene = signal<BoardScene | null>(null);
   private readonly pieces = computed(() => parseFenBoard(this.fen()));
 
@@ -119,6 +121,8 @@ export class Board3d {
         const blood = this.blood();
         const duel = move ? duelFor(move, previousPieces, speed, blood) : null;
         scene.setPosition(pieces, move && speed !== 'off' ? move : null, duel);
+        if (move) this.audio.stop();
+        if (duel) this.audio.playDuel(duel);
         const stages: StagedAnimation[] = duel ? [stageFor(duel)] : [];
 
         // Xeque-mate: quem deu o mate executa o rei depois de terminar o próprio lance.
@@ -129,6 +133,7 @@ export class Board3d {
           const delay = duel?.totalMs ?? walkDuration(mater.type, squareDistance(move.from, move.to), speed);
           if (finisher) {
             scene.playFinisher(finisher, delay);
+            this.audio.playDuel(finisher, delay);
             const stage = stageFor(finisher);
             stages.push(duel ? stage : { ...stage, durationMs: delay + stage.durationMs });
           }
@@ -161,6 +166,7 @@ export class Board3d {
   /** Pula a cena em andamento: o tabuleiro vai direto para a posição atual. */
   skipAnimation(): void {
     this.scene()?.skipAnimations();
+    this.audio.stop();
     this.queue.skip();
   }
 
