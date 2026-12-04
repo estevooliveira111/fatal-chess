@@ -25,6 +25,17 @@
   cursor: pointer;
 }
 
+.volume {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr 2.8rem;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+
+  input { width: 100%; accent-color: #a01e1e; }
+  output { text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
+}
+
 .note {
   margin-top: -0.35rem;
   font-size: 0.75rem;

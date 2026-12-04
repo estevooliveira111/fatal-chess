@@ -11,6 +11,9 @@ export interface Preferences {
   animations?: AnimationSpeed;
   /** Sangue e desmembramento (desligado: nocaute com faíscas e poeira — para classificação etária). */
   blood?: boolean;
+  /** Volume dos efeitos e da música (0 a 1). */
+  sfxVolume?: number;
+  musicVolume?: number;
 }
 
 const ANIMATION_SPEEDS: readonly AnimationSpeed[] = ['full', 'fast', 'off'];
@@ -39,6 +42,9 @@ export class PrefsStore {
   /** Sangue ligado? Padrão: sim (só desliga se o jogador escolher). */
   readonly blood = computed(() => this.prefs().blood !== false);
 
+  readonly sfxVolume = computed(() => volume(this.prefs().sfxVolume, 0.8));
+  readonly musicVolume = computed(() => volume(this.prefs().musicVolume, 0.35));
+
   setNickname(nickname: string): void {
     const clean = nickname.trim().slice(0, 20);
     this.nickname.set(clean);
@@ -60,6 +66,11 @@ export class PrefsStore {
     this.nickname.set('');
     this.prefs.set({ ...DEFAULT_PREFS });
   }
+}
+
+/** Volume salvo válido (0 a 1) ou o padrão. */
+function volume(saved: unknown, fallback: number): number {
+  return typeof saved === 'number' && Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : fallback;
 }
 
 function read(key: string): string | null {

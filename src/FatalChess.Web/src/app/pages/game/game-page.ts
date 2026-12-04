@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CombatAudio } from '../../audio/combat-audio';
 import { GameMusic } from '../../audio/game-music';
 import { resultJingle } from '../../audio/music';
 import { Board } from '../../board/board';
@@ -107,6 +108,10 @@ export class GamePage {
       });
     });
     inject(DestroyRef).onDestroy(() => this.music.stop());
+
+    // Volumes escolhidos valem na hora (efeitos e música).
+    const audio = inject(CombatAudio);
+    effect(() => audio.setVolumes(this.prefsStore.sfxVolume(), this.prefsStore.musicVolume()));
   }
 
   protected async copyInvite(): Promise<void> {

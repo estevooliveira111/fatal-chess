@@ -21,4 +21,31 @@
     Sangue e desmembramento
   </label>
   <small class="note">Desligado, os golpes soltam faíscas e o alvo só leva um nocaute.</small>
+
+  <label class="volume">
+    <span>Efeitos</span>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="5"
+      data-test="sfx-volume"
+      [value]="percent(prefs.sfxVolume())"
+      (input)="setVolume('sfxVolume', $any($event.target).value)"
+    />
+    <output>{{ percent(prefs.sfxVolume()) }}%</output>
+  </label>
+  <label class="volume">
+    <span>Música</span>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="5"
+      data-test="music-volume"
+      [value]="percent(prefs.musicVolume())"
+      (input)="setVolume('musicVolume', $any($event.target).value)"
+    />
+    <output>{{ percent(prefs.musicVolume()) }}%</output>
+  </label>
 </fieldset>

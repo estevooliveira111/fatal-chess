@@ -6,6 +6,7 @@ import { fakeState } from '../../core/testing';
 import { SessionStore } from '../../core/session-store';
 import { GamePage } from './game-page';
 import { GameMusic } from '../../audio/game-music';
+import { CombatAudio } from '../../audio/combat-audio';
 import { BOARD_SCENE_FACTORY, WEBGL_AVAILABLE } from '../../board3d/board-scene';
 
 function fakeHubConnection() {
@@ -203,6 +204,17 @@ describe('GamePage', () => {
     expect(music.playJingle).toHaveBeenCalledWith('victory');
     fixture.destroy();
     expect(music.stop).toHaveBeenCalled();
+  });
+
+  it('volumes escolhidos chegam ao áudio', async () => {
+    const { fixture, el } = await render('both', fakeState(), true);
+    const setVolumes = vi.spyOn(TestBed.inject(CombatAudio), 'setVolumes');
+    const slider = el.querySelector('[data-test="music-volume"]') as HTMLInputElement;
+    slider.value = '10';
+    slider.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    expect(setVolumes).toHaveBeenLastCalledWith(0.8, 0.1);
   });
 
   it('música: abrir uma partida já terminada não toca tema nem trilha', async () => {
