@@ -1,4 +1,5 @@
 import { InjectionToken } from '@angular/core';
+import { DuelPlan } from '../combat/duel';
 import { Color, Piece } from '../core/models';
 
 export interface SceneHighlights {
@@ -10,8 +11,14 @@ export interface SceneHighlights {
 
 /** O que o componente precisa de uma cena 3D. A implementação real usa Three.js (WebGL). */
 export interface BoardScene {
-  /** Mostra a posição. Se `move` for informado, a peça desliza da origem ao destino. */
-  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null): void;
+  /**
+   * Mostra a posição (o estado já valeu; a cena só encena). Se `move` for informado, a peça anda
+   * da origem ao destino; se `duel` vier junto, a captura vira um duelo animado.
+   * Uma posição nova termina na hora qualquer animação anterior (o tabuleiro nunca fica para trás).
+   */
+  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel?: DuelPlan | null): void;
+  /** Termina na hora todas as animações em andamento (botão "Pular"). */
+  skipAnimations(): void;
   setHighlights(highlights: SceneHighlights): void;
   setOrientation(orientation: Color): void;
   /** Clique/toque numa casa (ou numa peça sobre ela). Arrastar gira a câmera, não conta como clique. */

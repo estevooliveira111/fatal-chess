@@ -13,7 +13,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseFenBoard, pieceGlyph, squareIndex } from '../core/chess';
-import { Color, PieceType } from '../core/models';
+import { DuelPlan, planDuel } from '../combat/duel';
+import { AnimationSpeed } from '../combat/motion';
+import { Color, Piece, PieceType } from '../core/models';
 import { BOARD_SCENE_FACTORY, BoardScene } from './board-scene';
 
 const PROMOTION_CHOICES: { type: PieceType; letter: string; label: string }[] = [
@@ -37,7 +39,9 @@ export class Board3d {
   readonly fen = input.required<string>();
   readonly orientation = input<Color>('white');
   readonly legalMoves = input<readonly string[]>([]);
-  readonly lastMove = input<{ from: string; to: string } | null>(null);
+  /** Último lance do servidor. Com `piece`/`captured`, a captura vira duelo. */
+  readonly lastMove = input<BoardMove | null>(null);
+  readonly animationSpeed = input<AnimationSpeed>('full');
   readonly checkSquare = input<string | null>(null);
   readonly interactive = input(true);
 
@@ -89,16 +93,21 @@ export class Board3d {
     });
 
     // Posição nova → limpa a seleção e desenha (com animação do último lance).
+    // O estado já valeu: a cena só encena o que aconteceu.
     let previousFen: string | null = null;
+    let previousPieces: (Piece | null)[] | null = null;
     effect(() => {
       const fen = this.fen();
       const scene = this.scene();
+      const pieces = this.pieces();
       this.selected.set(null);
       this.pendingPromotion.set(null);
       if (!scene) return;
-      const animate = previousFen !== null && previousFen !== fen ? this.lastMove() : null;
+      const move = previousFen !== null && previousFen !== fen ? this.lastMove() : null;
+      const duel = move ? duelFor(move, previousPieces, this.animationSpeed()) : null;
       previousFen = fen;
-      scene.setPosition(this.pieces(), animate);
+      previousPieces = pieces;
+      scene.setPosition(pieces, move && this.animationSpeed() !== 'off' ? move : null, duel);
     });
 
     effect(() => {
@@ -155,4 +164,18 @@ export class Board3d {
     this.selected.set(null);
     this.move.emit(candidates[0]);
   }
+}
+
+export interface BoardMove {
+  from: string;
+  to: string;
+  piece?: PieceType;
+  captured?: PieceType | null;
+}
+
+/** Duelo da captura (se houve). En passant: o destino estava vazio antes do lance. */
+function duelFor(move: BoardMove, before: readonly (Piece | null)[] | null, speed: AnimationSpeed): DuelPlan | null {
+  if (!move.piece || !move.captured) return null;
+  const enPassant = move.piece === 'pawn' && !!before && before[squareIndex(move.to)] === null;
+  return planDuel({ from: move.from, to: move.to, piece: move.piece, captured: move.captured, enPassant }, speed);
 }

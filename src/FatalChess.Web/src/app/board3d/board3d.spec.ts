@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { DuelPlan } from '../combat/duel';
 import { Piece } from '../core/models';
 import { BOARD_SCENE_FACTORY, BoardScene, SceneHighlights } from './board-scene';
 import { Board3d } from './board3d';
@@ -6,14 +7,18 @@ import { Board3d } from './board3d';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 class FakeScene implements BoardScene {
-  positions: { pieces: readonly (Piece | null)[]; move: { from: string; to: string } | null }[] = [];
+  positions: { pieces: readonly (Piece | null)[]; move: { from: string; to: string } | null; duel: DuelPlan | null }[] = [];
+  skips = 0;
   highlights: SceneHighlights | null = null;
   orientation: string | null = null;
   disposed = false;
   click: (square: string) => void = () => undefined;
 
-  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null): void {
-    this.positions.push({ pieces, move });
+  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel?: DuelPlan | null): void {
+    this.positions.push({ pieces, move, duel: duel ?? null });
+  }
+  skipAnimations(): void {
+    this.skips++;
   }
   setHighlights(highlights: SceneHighlights): void {
     this.highlights = highlights;
@@ -117,6 +122,38 @@ describe('Board3d', () => {
     await fixture.whenStable();
 
     expect(scene.positions.at(-1)!.move).toEqual({ from: 'e2', to: 'e4' });
+  });
+
+  it('lance sem captura só anda (sem duelo)', async () => {
+    const { fixture, scene } = await render();
+
+    fixture.componentRef.setInput('lastMove', { from: 'e2', to: 'e4', piece: 'pawn', captured: null });
+    fixture.componentRef.setInput('fen', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
+    await fixture.whenStable();
+
+    expect(scene.positions.at(-1)!.duel).toBeNull();
+  });
+
+  it('captura vira duelo com o atacante e o alvo certos', async () => {
+    const { fixture, scene } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1' });
+
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+
+    const last = scene.positions.at(-1)!;
+    expect(last.move).toEqual(expect.objectContaining({ from: 'd1', to: 'd5' }));
+    expect(last.duel).toEqual(expect.objectContaining({ attacker: 'queen', victim: 'rook', style: 'combo', victimSquare: 'd5' }));
+  });
+
+  it('en passant: o duelo mira o peão ao lado', async () => {
+    const { fixture, scene } = await render({ fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1' });
+
+    fixture.componentRef.setInput('lastMove', { from: 'e5', to: 'd6', piece: 'pawn', captured: 'pawn' });
+    fixture.componentRef.setInput('fen', '4k3/8/3P4/8/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+
+    expect(scene.positions.at(-1)!.duel).toEqual(expect.objectContaining({ victimSquare: 'd5' }));
   });
 
   it('libera a cena ao sair', async () => {

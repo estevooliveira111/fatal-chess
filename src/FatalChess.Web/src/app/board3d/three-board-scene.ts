@@ -6,6 +6,7 @@ import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
 import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './characters';
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
+import { attackFrame, AttackFrame, DuelPlan, victimFrame } from '../combat/duel';
 import { idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
@@ -80,6 +81,8 @@ interface PieceRig {
   swingAxis: 'x' | 'z';
   pose: FacePose;
   expression: Expression;
+  /** Expressão forçada durante um duelo (null = segue as regras de sempre). */
+  override: Expression | null;
   seed: number;
   blinkPeriod: number;
   yawOffset: number;
@@ -88,8 +91,29 @@ interface PieceRig {
 interface DyingPiece {
   mesh: THREE.Object3D;
   start: number;
+  duration: number;
   /** Para onde a peça capturada é empurrada. */
   push: THREE.Vector3;
+}
+
+/** Captura sendo encenada: o atacante vai até o alvo, golpeia e ocupa a casa. */
+interface ActiveDuel {
+  plan: DuelPlan;
+  attacker: THREE.Object3D;
+  victim: THREE.Object3D | null;
+  start: number;
+  origin: THREE.Vector3;
+  strikeSpot: THREE.Vector3;
+  target: THREE.Vector3;
+  victimHome: THREE.Vector3;
+  projectile: THREE.Mesh | null;
+}
+
+/** O que o duelo decidiu para o atacante neste quadro. */
+interface DuelPose {
+  frame: AttackFrame;
+  walk: WalkFrame | null;
+  facing: number;
 }
 
 interface CameraFlight {
@@ -126,6 +150,9 @@ export class ThreeBoardScene implements BoardScene {
 
   private moving: MovingPiece[] = [];
   private dying: DyingPiece[] = [];
+  private duels: ActiveDuel[] = [];
+  private readonly projectileGeometry = new THREE.SphereGeometry(0.09, 20, 14);
+  private readonly projectileMaterial = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
   private celebrating: { square: string; until: number } | null = null;
   private flight: CameraFlight | null = null;
   private clickHandler: ((square: string) => void) | null = null;
@@ -235,13 +262,18 @@ export class ThreeBoardScene implements BoardScene {
     this.renderer.setAnimationLoop((time) => this.tick(time));
   }
 
-  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null): void {
+  setPosition(pieces: readonly (Piece | null)[], move: { from: string; to: string } | null, duel: DuelPlan | null = null): void {
+    // O tabuleiro nunca fica para trás: o que ainda estava sendo encenado termina na hora.
+    this.skipAnimations();
     const previous = new Map(this.pieces);
     this.pieces.clear();
     const now = performance.now();
 
-    // A peça que se moveu reaproveita a malha da casa de origem e desliza até o destino.
-    if (move) {
+    // Captura com duelo: o atacante vai até o alvo, golpeia e ocupa a casa.
+    const dueling = !!move && !!duel && this.startDuel(previous, pieces, move, duel, now);
+
+    // Lance comum: a peça que se moveu reaproveita a malha da casa de origem e anda até o destino.
+    if (move && !dueling) {
       const toIndex = squareIndexOf(move.to);
       const mover = previous.get(move.from);
       const target = pieces[toIndex];
@@ -252,7 +284,7 @@ export class ThreeBoardScene implements BoardScene {
           // A peça capturada leva um susto, tomba e é empurrada para fora.
           previous.delete(move.to);
           const push = captured.position.clone().sub(mover.position).setY(0).normalize();
-          this.dying.push({ mesh: captured, start: now, push });
+          this.dying.push({ mesh: captured, start: now, duration: DYING_MS, push });
         }
         // Walk: cada personagem anda do seu jeito até a casa de destino.
         const type = (mover.userData['rig'] as PieceRig).type;
@@ -288,6 +320,142 @@ export class ThreeBoardScene implements BoardScene {
     }
 
     for (const leftover of previous.values()) this.scene.remove(leftover);
+  }
+
+  skipAnimations(): void {
+    for (const move of this.moving) move.mesh.position.copy(move.to);
+    this.moving = [];
+    for (const dead of this.dying) this.scene.remove(dead.mesh);
+    this.dying = [];
+    for (const duel of this.duels) this.endDuel(duel);
+    this.duels = [];
+  }
+
+  /** Começa o duelo de uma captura. Falso se a cena não bate com o lance (aí só anda). */
+  private startDuel(
+    previous: Map<string, THREE.Object3D>,
+    pieces: readonly (Piece | null)[],
+    move: { from: string; to: string },
+    plan: DuelPlan,
+    now: number,
+  ): boolean {
+    const attacker = previous.get(move.from);
+    const target = pieces[squareIndexOf(move.to)];
+    const victim = previous.get(plan.victimSquare) ?? null;
+    if (!attacker || !target || attacker.userData['key'] !== pieceKey(target)) return false;
+
+    previous.delete(move.from);
+    if (victim) previous.delete(plan.victimSquare);
+    attacker.userData['square'] = move.to;
+    this.pieces.set(move.to, attacker);
+
+    const origin = attacker.position.clone().setY(SQUARE_TOP);
+    const victimHome = victim ? victim.position.clone().setY(SQUARE_TOP) : vectorAt(plan.victimSquare);
+    const toVictim = victimHome.clone().sub(origin);
+    const length = toVictim.length();
+    // Para a `strikeDistance` casas antes do alvo, na linha entre os dois.
+    const strikeSpot = length > 0 ? origin.clone().addScaledVector(toVictim, Math.max(0, length - plan.strikeDistance) / length) : origin.clone();
+    (attacker.userData['rig'] as PieceRig).override = 'fierce';
+    if (victim) (victim.userData['rig'] as PieceRig).override = 'panic';
+
+    this.duels.push({ plan, attacker, victim, start: now, origin, strikeSpot, target: vectorAt(move.to), victimHome, projectile: null });
+    this.celebrating = { square: move.to, until: now + plan.totalMs + 1400 };
+    return true;
+  }
+
+  private endDuel(duel: ActiveDuel): void {
+    duel.attacker.position.copy(duel.target);
+    (duel.attacker.userData['rig'] as PieceRig).override = null;
+    if (duel.victim) this.scene.remove(duel.victim);
+    if (duel.projectile) this.scene.remove(duel.projectile);
+    duel.victim = null;
+    duel.projectile = null;
+  }
+
+  /** Anima os duelos e devolve a pose de cada atacante (o laço das peças aplica). */
+  private updateDuels(time: number): Map<THREE.Object3D, DuelPose> {
+    const poses = new Map<THREE.Object3D, DuelPose>();
+    this.duels = this.duels.filter((duel) => {
+      const { plan, attacker } = duel;
+      const elapsed = time - duel.start;
+      const frame = attackFrame(plan, elapsed);
+      if (frame.phase === 'done') {
+        this.endDuel(duel);
+        return false;
+      }
+
+      const victimAt = duel.victim?.position ?? duel.victimHome;
+      let walk: WalkFrame | null = null;
+      let facing = Math.atan2(victimAt.x - attacker.position.x, victimAt.z - attacker.position.z);
+      if (frame.phase === 'approach') {
+        walk = walkMotion(plan.attacker, frame.walk, duel.origin.distanceTo(duel.strikeSpot));
+        attacker.position.lerpVectors(duel.origin, duel.strikeSpot, walk.progress);
+        attacker.position.y = SQUARE_TOP + walk.lift;
+        facing = Math.atan2(duel.strikeSpot.x - duel.origin.x, duel.strikeSpot.z - duel.origin.z);
+      } else if (frame.phase === 'advance') {
+        walk = walkMotion(plan.attacker, frame.walk, duel.strikeSpot.distanceTo(duel.target));
+        attacker.position.lerpVectors(duel.strikeSpot, duel.target, walk.progress);
+        attacker.position.y = SQUARE_TOP + walk.lift;
+        if (duel.strikeSpot.distanceTo(duel.target) > 0.01) {
+          facing = Math.atan2(duel.target.x - duel.strikeSpot.x, duel.target.z - duel.strikeSpot.z);
+        }
+      } else {
+        // Estocada/investida: o corpo avança na direção do alvo.
+        const direction = duel.victimHome.clone().sub(duel.strikeSpot).setY(0);
+        if (direction.lengthSq() > 0) direction.normalize();
+        attacker.position.copy(duel.strikeSpot).addScaledVector(direction, frame.lunge);
+        attacker.position.y = SQUARE_TOP + frame.lift;
+      }
+      poses.set(attacker, { frame, walk, facing });
+
+      this.updateProjectile(duel, frame);
+      this.updateVictim(duel, time, elapsed);
+      return true;
+    });
+    return poses;
+  }
+
+  /** Bola de fogo do feiticeiro: sai do alto do cajado e cai no alvo num arco. */
+  private updateProjectile(duel: ActiveDuel, frame: AttackFrame): void {
+    if (frame.projectile === null) {
+      if (duel.projectile) this.scene.remove(duel.projectile);
+      duel.projectile = null;
+      return;
+    }
+    if (!duel.projectile) {
+      duel.projectile = new THREE.Mesh(this.projectileGeometry, this.projectileMaterial);
+      this.scene.add(duel.projectile);
+    }
+    const from = duel.attacker.position.clone().setY(SQUARE_TOP + 0.95);
+    const to = duel.victimHome.clone().setY(SQUARE_TOP + 0.45);
+    duel.projectile.position.lerpVectors(from, to, frame.projectile);
+    duel.projectile.position.y += Math.sin(Math.PI * frame.projectile) * 0.35;
+    duel.projectile.scale.setScalar(0.7 + 0.5 * frame.projectile);
+  }
+
+  /** O alvo encara o atacante, recua a cada golpe e, no último, morre. */
+  private updateVictim(duel: ActiveDuel, time: number, elapsed: number): void {
+    const victim = duel.victim;
+    if (!victim) return;
+    const state = victimFrame(duel.plan, elapsed);
+    const rig = victim.userData['rig'] as PieceRig;
+    const away = duel.victimHome.clone().sub(duel.strikeSpot).setY(0);
+    if (away.lengthSq() > 0) away.normalize();
+
+    if (state.phase === 'dying' || state.phase === 'gone') {
+      // Daqui em diante a morte segue sozinha (e continua mesmo se o duelo for encerrado).
+      duel.victim = null;
+      rig.override = null;
+      this.dying.push({ mesh: victim, start: time, duration: duel.plan.deathMs, push: away });
+      return;
+    }
+
+    const yaw = Math.atan2(duel.attacker.position.x - victim.position.x, duel.attacker.position.z - victim.position.z) + rig.yawOffset;
+    victim.rotation.y += shortestAngle(victim.rotation.y, yaw) * 0.25;
+    rig.pose = { ...blendPose(rig.pose, POSES.panic, 0.2), mouth: 'open', hopMs: POSES.panic.hopMs };
+    this.applyPose(rig, time, { x: 0, y: 0.2 }, false);
+    victim.position.copy(duel.victimHome).addScaledVector(away, state.flinch);
+    rig.body.rotation.x -= state.flinch * 2.2;
   }
 
   setHighlights(highlights: SceneHighlights): void {
@@ -327,8 +495,8 @@ export class ThreeBoardScene implements BoardScene {
     this.controls.removeEventListener('start', this.cancelFlight);
     this.controls.dispose();
     for (const kit of this.kits.values()) kitGeometries(kit).forEach((g) => g.dispose());
-    [this.dotGeometry, this.ringGeometry].forEach((g) => g.dispose());
-    this.markerMaterial.dispose();
+    [this.dotGeometry, this.ringGeometry, this.projectileGeometry].forEach((g) => g.dispose());
+    [this.markerMaterial, this.projectileMaterial].forEach((m) => m.dispose());
     for (const set of Object.values(this.materials)) Object.values(set).forEach((m) => m.dispose());
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -621,6 +789,7 @@ export class ThreeBoardScene implements BoardScene {
       swingAxis: kit.weapon.swingAxis,
       pose: { ...POSES.neutral },
       expression: 'neutral',
+      override: null,
       seed: Math.random() * 1000,
       blinkPeriod: 2800 + Math.random() * 3200,
       // Cavalos de perfil, olhando para lados opostos (brancas para a esquerda, pretas para a direita).
@@ -794,6 +963,8 @@ export class ThreeBoardScene implements BoardScene {
       });
     }
 
+    const duelPoses = this.updateDuels(time);
+
     if (this.celebrating && time > this.celebrating.until) this.celebrating = null;
     const threatened = new Set([...this.highlights.targets].filter((square) => this.pieces.has(square)));
     const context = {
@@ -808,14 +979,15 @@ export class ThreeBoardScene implements BoardScene {
       const rig = mesh.userData['rig'] as PieceRig;
 
       // Os personagens viram o rosto para quem está olhando o tabuleiro (andando, para onde vão).
-      const walkingTo = heading.get(mesh);
+      const duelPose = duelPoses.get(mesh);
+      const walkingTo = duelPose?.facing ?? heading.get(mesh);
       const yaw =
         (walkingTo ?? Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z)) +
         rig.yawOffset;
-      mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * (walkingTo === undefined ? 0.12 : 0.3);
+      mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * (walkingTo === undefined ? 0.12 : duelPose ? 0.35 : 0.3);
 
       // Expressão: muda aos poucos (a boca troca na hora).
-      const expression = expressionFor(square, context);
+      const expression = rig.override ?? expressionFor(square, context);
       rig.expression = expression;
       const target = POSES[expression];
       rig.pose = { ...blendPose(rig.pose, target, 0.16), mouth: target.mouth, hopMs: target.hopMs };
@@ -827,7 +999,16 @@ export class ThreeBoardScene implements BoardScene {
       } else if (expression !== 'neutral') {
         gaze = { x: 0, y: 0.1 };
       }
-      this.applyPose(rig, time, gaze, animating.has(mesh));
+      this.applyPose(rig, time, gaze, animating.has(mesh) || !!duelPose);
+
+      if (duelPose) {
+        const { frame, walk } = duelPose;
+        rig.body.scale.y = PIECE_SCALE * (walk?.stretch ?? frame.stretch);
+        rig.body.rotation.x += walk?.lean ?? frame.lean;
+        rig.body.rotation.z += walk?.sway ?? frame.sway;
+        if (!walk) setWeapon(rig, frame.weapon);
+        continue;
+      }
 
       const walk = animating.get(mesh);
       if (walk) {
@@ -847,7 +1028,7 @@ export class ThreeBoardScene implements BoardScene {
     if (this.dying.length) {
       this.dying = this.dying.filter((dead) => {
         const rig = dead.mesh.userData['rig'] as PieceRig;
-        const t = Math.min(1, (time - dead.start) / DYING_MS);
+        const t = dead.duration > 0 ? Math.min(1, (time - dead.start) / dead.duration) : 1;
         rig.pose = { ...blendPose(rig.pose, t < 0.35 ? POSES.panic : POSES.sad, 0.25), mouth: t < 0.35 ? 'open' : 'frown' };
         this.applyPose(rig, time, { x: 0, y: 0.4 }, false);
         const fall = easeInOutCubic(Math.max(0, (t - 0.3) / 0.7));
@@ -887,6 +1068,17 @@ export class ThreeBoardScene implements BoardScene {
     this.camera.fov = verticalFov(this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
+}
+
+/** Arma na posição pedida pelo duelo (mesma convenção das expressões). */
+function setWeapon(rig: PieceRig, value: number): void {
+  if (rig.swingAxis === 'x') rig.weapon.rotation.set(value * 1.05, 0, -0.18);
+  else rig.weapon.rotation.set(0, 0, -value * 0.35);
+}
+
+function vectorAt(square: string): THREE.Vector3 {
+  const { x, z } = squareToWorld(square);
+  return new THREE.Vector3(x, SQUARE_TOP, z);
 }
 
 function pieceKey(piece: Piece): string {
