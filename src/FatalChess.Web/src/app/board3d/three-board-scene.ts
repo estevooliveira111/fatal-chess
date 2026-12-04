@@ -6,6 +6,7 @@ import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
 import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './characters';
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
+import { idleMotion } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
@@ -64,6 +65,7 @@ interface PieceKit {
 
 /** Partes móveis do rosto de uma peça e o estado da animação dela. */
 interface PieceRig {
+  type: PieceType;
   body: THREE.Group;
   face: FaceRig;
   eyes: THREE.Mesh[];
@@ -600,6 +602,7 @@ export class ThreeBoardScene implements BoardScene {
     }
 
     const rig: PieceRig = {
+      type: piece.type,
       body,
       face: kit.face,
       eyes,
@@ -711,12 +714,13 @@ export class ThreeBoardScene implements BoardScene {
       if (holder.visible) holder.scale.setScalar(pose.mouthScale);
     }
 
-    const breathe = 1 + Math.sin(time / 650 + rig.seed) * 0.018;
-    rig.body.scale.set(PIECE_SCALE, PIECE_SCALE * breathe, PIECE_SCALE);
-    rig.body.position.y = moving ? 0 : Math.abs(Math.sin((time / pose.hopMs) * Math.PI)) * pose.hop;
+    // Idle: cada personagem respira e balança do seu jeito (parado na casa).
+    const idle = idleMotion(rig.type, time, rig.seed);
+    rig.body.scale.set(PIECE_SCALE, PIECE_SCALE * idle.stretch, PIECE_SCALE);
+    rig.body.position.y = moving ? 0 : idle.lift + Math.abs(Math.sin((time / pose.hopMs) * Math.PI)) * pose.hop;
     rig.body.position.x = Math.sin(time / 23) * pose.shake * 0.6;
-    rig.body.rotation.z = Math.sin(time / 31) * pose.shake * 1.6;
-    rig.body.rotation.x = pose.lean;
+    rig.body.rotation.z = idle.sway + Math.sin(time / 31) * pose.shake * 1.6;
+    rig.body.rotation.x = pose.lean + idle.lean;
   }
 
   private squareColor(name: string): number {
