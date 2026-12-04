@@ -23,10 +23,10 @@ export class CombatAudio {
   /** Aumenta a cada "parar": sons de um duelo antigo que ainda estavam carregando não tocam. */
   private generation = 0;
 
-  /** Toca os sons do duelo (ou da execução do rei) alinhados com a animação. */
-  playDuel(plan: DuelPlan, delayMs = 0): void {
+  /** Toca os sons do duelo (ou da execução do rei) alinhados com a animação. Resolve quando agendou. */
+  playDuel(plan: DuelPlan, delayMs = 0): Promise<void> {
     const generation = this.generation;
-    void Promise.all([this.load(), import('./sfx')]).then(([engine, { duelSounds }]) => {
+    return Promise.all([this.load(), import('./sfx')]).then(([engine, { duelSounds }]) => {
       if (engine && generation === this.generation) engine.schedule(duelSounds(plan), delayMs);
     });
   }

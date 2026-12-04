@@ -273,7 +273,7 @@ describe('Board3d', () => {
   it('som: o duelo e a execução tocam junto com a cena; pular corta o som', async () => {
     const { fixture, el } = await render({ fen: 'r5k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1' });
     const audio = TestBed.inject(CombatAudio);
-    const play = vi.spyOn(audio, 'playDuel').mockImplementation(() => undefined);
+    const play = vi.spyOn(audio, 'playDuel').mockResolvedValue(undefined);
     const stop = vi.spyOn(audio, 'stop').mockImplementation(() => undefined);
 
     fixture.componentRef.setInput('lastMove', { from: 'a1', to: 'a8', piece: 'rook', captured: 'rook' });

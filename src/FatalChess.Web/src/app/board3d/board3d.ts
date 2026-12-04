@@ -122,7 +122,7 @@ export class Board3d {
         const duel = move ? duelFor(move, previousPieces, speed, blood) : null;
         scene.setPosition(pieces, move && speed !== 'off' ? move : null, duel);
         if (move) this.audio.stop();
-        if (duel) this.audio.playDuel(duel);
+        if (duel) void this.audio.playDuel(duel);
         const stages: StagedAnimation[] = duel ? [stageFor(duel)] : [];
 
         // Xeque-mate: quem deu o mate executa o rei depois de terminar o próprio lance.
@@ -133,7 +133,7 @@ export class Board3d {
           const delay = duel?.totalMs ?? walkDuration(mater.type, squareDistance(move.from, move.to), speed);
           if (finisher) {
             scene.playFinisher(finisher, delay);
-            this.audio.playDuel(finisher, delay);
+            void this.audio.playDuel(finisher, delay);
             const stage = stageFor(finisher);
             stages.push(duel ? stage : { ...stage, durationMs: delay + stage.durationMs });
           }
