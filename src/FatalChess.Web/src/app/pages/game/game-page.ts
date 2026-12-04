@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { RouterLink } from '@angular/router';
 import { CombatAudio } from '../../audio/combat-audio';
 import { GameMusic } from '../../audio/game-music';
-import { resultJingle } from '../../audio/music';
+import { resultJingle } from '../../audio/result-jingle';
 import { Board } from '../../board/board';
 import { WEBGL_AVAILABLE } from '../../board3d/board-scene';
 import { Board3d } from '../../board3d/board3d';

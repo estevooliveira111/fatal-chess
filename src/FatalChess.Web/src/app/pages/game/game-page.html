@@ -19,6 +19,8 @@
       </div>
 
       @if (view() === '3d') {
+        <!-- Etapa 2 (3D, duelos, sons) vem num pedaço separado: o 2D e o resto do app continuam leves. -->
+        @defer (on immediate) {
         <fc-board-3d
           class="fill"
           [fen]="state.fen"
@@ -32,6 +34,9 @@
           [interactive]="client.canMove()"
           (move)="client.move($event)"
         />
+        } @placeholder {
+          <p class="loading-3d" data-test="loading-3d-chunk">Carregando tabuleiro 3D…</p>
+        }
       } @else {
         <fc-board
           [fen]="state.fen"
@@ -108,7 +113,9 @@
       @if (view() === '3d') {
         <details class="effects" data-test="effects">
           <summary>Efeitos</summary>
-          <fc-combat-settings />
+          @defer (on immediate) {
+            <fc-combat-settings />
+          }
         </details>
       }
 

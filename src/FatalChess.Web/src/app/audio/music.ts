@@ -1,4 +1,3 @@
-import { Color, GameResult } from '../core/models';
 import { Sound, SoundLayer } from './sfx';
 
 /**
@@ -78,7 +77,8 @@ export function notesToSound(notes: readonly MusicNote[], name = 'música'): Sou
   return { name, layers };
 }
 
-export type JingleKind = 'victory' | 'defeat' | 'draw';
+export type { JingleKind } from './result-jingle';
+import type { JingleKind } from './result-jingle';
 
 /** Tema do fim da partida. */
 export function jingle(kind: JingleKind): MusicNote[] {
@@ -109,14 +109,4 @@ export function jingle(kind: JingleKind): MusicNote[] {
   }
 }
 
-/**
- * Qual tema tocar no fim, do ponto de vista de quem está jogando. No modo local (os dois no
- * mesmo aparelho) quem ganhou sempre está ali: vitória.
- */
-export function resultJingle(result: GameResult, role: Color | 'both' | null): JingleKind | null {
-  if (result === 'ongoing') return null;
-  if (result === 'draw') return 'draw';
-  if (role === 'both' || role === null) return 'victory';
-  const winner: Color = result === 'whiteWins' ? 'white' : 'black';
-  return winner === role ? 'victory' : 'defeat';
-}
+export { resultJingle } from './result-jingle';

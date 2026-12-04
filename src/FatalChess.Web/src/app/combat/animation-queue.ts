@@ -41,7 +41,7 @@ export class AnimationQueue {
   private cancel: (() => void) | null = null;
 
   /** Cena tocando agora (null = nada em cena). */
-  readonly current = computed(() => this.items()[0] ?? null);
+  readonly current = computed<StagedAnimation | null>(() => this.items()[0] ?? null);
   readonly playing = computed(() => this.items().length > 0);
 
   constructor(private readonly schedule: Schedule = defaultSchedule) {}

@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { CombatAudio } from './combat-audio';
-import type { JingleKind } from './music';
+import type { JingleKind } from './result-jingle';
 import type { MusicPlayer } from './music-player';
 
 /**

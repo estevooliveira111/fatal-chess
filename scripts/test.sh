@@ -11,4 +11,9 @@ cd src/FatalChess.Web
 [ -d node_modules ] || npm ci
 npx ng test --watch=false
 
+echo "==> Etapa 2 só sob demanda (build + verificação do bundle)"
+npx ng build --progress=false
+cd ../..
+node scripts/verifica-lazy-load.mjs
+
 echo "==> Tudo verde ✅"
