@@ -5,6 +5,7 @@ import { HUB_CONNECTION_FACTORY } from '../../core/game-hub';
 import { fakeState } from '../../core/testing';
 import { SessionStore } from '../../core/session-store';
 import { GamePage } from './game-page';
+import { GameMusic } from '../../audio/game-music';
 import { BOARD_SCENE_FACTORY, WEBGL_AVAILABLE } from '../../board3d/board-scene';
 
 function fakeHubConnection() {
@@ -20,6 +21,8 @@ function fakeHubConnection() {
 }
 
 describe('GamePage', () => {
+  let music: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; playJingle: ReturnType<typeof vi.fn> };
+
   async function render(role: 'both' | 'black' | 'white' | null, state = fakeState(), webgl = false) {
     localStorage.clear();
     return renderSemLimpar(role, state, webgl);
@@ -33,10 +36,12 @@ describe('GamePage', () => {
       resign: vi.fn().mockResolvedValue(fakeState({ status: 'resignation', result: 'blackWins' })),
       offerDraw: vi.fn(),
     };
+    music = { start: vi.fn(), stop: vi.fn(), playJingle: vi.fn() };
     await TestBed.configureTestingModule({
       imports: [GamePage],
       providers: [
         provideRouter([]),
+        { provide: GameMusic, useValue: music },
         { provide: ApiService, useValue: api },
         // Hub falso que nunca conecta: a página usa a API REST.
         { provide: HUB_CONNECTION_FACTORY, useValue: () => fakeHubConnection() },
@@ -185,6 +190,25 @@ describe('GamePage', () => {
 
     const board = fixture.debugElement.query((d) => d.name === 'fc-board-3d').componentInstance as { blood(): boolean };
     expect(board.blood()).toBe(false);
+  });
+
+  it('música: toca durante a partida, tema de vitória ao vencer e para ao sair', async () => {
+    const { fixture, el } = await render('both');
+    expect(music.start).toHaveBeenCalledTimes(1);
+
+    (el.querySelector('[data-test="resign"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    await fixture.whenStable();
+
+    expect(music.playJingle).toHaveBeenCalledWith('victory');
+    fixture.destroy();
+    expect(music.stop).toHaveBeenCalled();
+  });
+
+  it('música: abrir uma partida já terminada não toca tema nem trilha', async () => {
+    await render('white', fakeState({ status: 'checkmate', result: 'blackWins' }));
+    expect(music.start).not.toHaveBeenCalled();
+    expect(music.playJingle).not.toHaveBeenCalled();
   });
 
   it('no 2D não há duelos, então não mostra as configurações de efeitos', async () => {

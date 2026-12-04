@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { GameMusic } from '../../audio/game-music';
+import { resultJingle } from '../../audio/music';
 import { Board } from '../../board/board';
 import { WEBGL_AVAILABLE } from '../../board3d/board-scene';
 import { Board3d } from '../../board3d/board3d';
@@ -77,11 +79,34 @@ export class GamePage {
     return !!state && state.mode === 'online' && state.waitingForOpponent && !!state.inviteCode;
   });
 
+  private readonly music = inject(GameMusic);
+
   constructor() {
     effect(() => {
       const id = this.id();
       untracked(() => void this.client.load(id));
     });
+
+    // Trilha durante a partida; tema de vitória/derrota/empate quando ela acaba aqui na frente.
+    let wasPlaying = false;
+    effect(() => {
+      const status = this.client.state()?.status;
+      if (!status) return;
+      untracked(() => {
+        if (status === 'inProgress') {
+          if (!wasPlaying) this.music.start();
+          wasPlaying = true;
+          return;
+        }
+        if (wasPlaying) {
+          const kind = resultJingle(this.client.state()!.result, this.client.role());
+          if (kind) this.music.playJingle(kind);
+          else this.music.stop();
+        }
+        wasPlaying = false;
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.music.stop());
   }
 
   protected async copyInvite(): Promise<void> {

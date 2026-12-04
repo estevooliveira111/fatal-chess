@@ -12,6 +12,8 @@ export class AudioEngine {
   private readonly noise: AudioBuffer;
   /** Fontes tocando (ou agendadas) de efeitos: "Pular" corta todas. */
   private readonly live = new Set<AudioScheduledSourceNode>();
+  /** Fontes da música (paradas separadamente: "Pular" não corta a trilha). */
+  private readonly musicLive = new Set<AudioScheduledSourceNode>();
 
   constructor(readonly context: AudioContext) {
     this.master = context.createGain();
@@ -39,21 +41,24 @@ export class AudioEngine {
 
   /** Para na hora todos os efeitos (a música continua). */
   stopEffects(): void {
-    for (const source of this.live) {
-      try {
-        source.stop();
-      } catch {
-        // já tinha parado
-      }
-    }
-    this.live.clear();
+    stopAll(this.live);
   }
 
   play(sound: Sound, when: number, bus: AudioNode = this.sfxBus): void {
-    for (const layer of sound.layers) this.playLayer(layer, when + layer.at / 1000, bus);
+    for (const layer of sound.layers) this.playLayer(layer, when + layer.at / 1000, bus, this.live);
   }
 
-  private playLayer(layer: SoundLayer, when: number, bus: AudioNode): void {
+  /** Toca um trecho de música no canal da música (`when` em segundos do contexto). */
+  playMusic(sound: Sound, when: number): void {
+    void this.context.resume?.().catch(() => undefined);
+    for (const layer of sound.layers) this.playLayer(layer, when + layer.at / 1000, this.musicBus, this.musicLive);
+  }
+
+  stopMusic(): void {
+    stopAll(this.musicLive);
+  }
+
+  private playLayer(layer: SoundLayer, when: number, bus: AudioNode, live: Set<AudioScheduledSourceNode>): void {
     const ctx = this.context;
     const end = when + layer.ms / 1000;
     const envelope = ctx.createGain();
@@ -94,20 +99,31 @@ export class AudioEngine {
         depth.gain.setValueAtTime(layer.vibrato.depth, when);
         lfo.connect(depth);
         depth.connect(osc.frequency);
-        this.track(lfo, when, end);
+        this.track(lfo, when, end, live);
       }
       source = osc;
     }
     source.connect(target);
-    this.track(source, when, end);
+    this.track(source, when, end, live);
   }
 
-  private track(source: AudioScheduledSourceNode, when: number, end: number): void {
+  private track(source: AudioScheduledSourceNode, when: number, end: number, live: Set<AudioScheduledSourceNode>): void {
     source.start(when);
     source.stop(end + 0.02);
-    this.live.add(source);
-    source.onended = () => this.live.delete(source);
+    live.add(source);
+    source.onended = () => live.delete(source);
   }
+}
+
+function stopAll(sources: Set<AudioScheduledSourceNode>): void {
+  for (const source of sources) {
+    try {
+      source.stop();
+    } catch {
+      // já tinha parado
+    }
+  }
+  sources.clear();
 }
 
 function curve(volume: number): number {
