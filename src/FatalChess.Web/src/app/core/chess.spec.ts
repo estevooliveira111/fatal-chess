@@ -54,4 +54,14 @@ describe('chess utils', () => {
     expect(statusText(state({ waitingForOpponent: true }))).toBe('Aguardando o adversário entrar…');
     expect(statusText(state({ status: 'timeout', result: 'draw' }))).toBe('Tempo esgotado — empate');
   });
+
+  it('contra o computador: avisa quando ele está pensando', () => {
+    const bot = { mode: 'bot' as const, botColor: 'black' as const, botLevel: 'easy' as const };
+    expect(statusText(state({ ...bot, sideToMove: 'black' }))).toBe('Computador pensando…');
+    expect(statusText(state({ ...bot, sideToMove: 'black', isCheck: true }))).toBe('Xeque! Computador pensando…');
+    expect(statusText(state({ ...bot, sideToMove: 'white' }))).toBe('Vez das brancas');
+    expect(statusText(state({ ...bot, sideToMove: 'black', status: 'checkmate', result: 'whiteWins' }))).toBe(
+      'Xeque-mate — Brancas vencem',
+    );
+  });
 });

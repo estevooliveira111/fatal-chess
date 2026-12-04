@@ -29,6 +29,30 @@
     <button type="submit" class="primary" data-test="play-online" [disabled]="busy()">Criar partida online</button>
   </form>
 
+  <form class="card" data-test="bot-card" (ngSubmit)="playBot()">
+    <h2>Contra o computador</h2>
+    <p>Jogue sozinho contra a IA, sem precisar de outra pessoa.</p>
+
+    <fieldset>
+      <legend>Nível</legend>
+      @for (level of botLevels; track level.value) {
+        <label>
+          <input type="radio" name="botLevel" [attr.data-test]="'bot-level-' + level.value" [value]="level.value" [(ngModel)]="botLevel" />
+          {{ level.label }}
+        </label>
+      }
+    </fieldset>
+
+    <fieldset>
+      <legend>Jogar de</legend>
+      <label><input type="radio" name="botColor" data-test="bot-color-white" value="white" [(ngModel)]="botColor" /> Brancas</label>
+      <label><input type="radio" name="botColor" data-test="bot-color-black" value="black" [(ngModel)]="botColor" /> Pretas</label>
+      <label><input type="radio" name="botColor" data-test="bot-color-random" value="random" [(ngModel)]="botColor" /> Sorteio</label>
+    </fieldset>
+
+    <button type="submit" class="primary" data-test="play-bot" [disabled]="busy()">Jogar contra o computador</button>
+  </form>
+
   <div class="card">
     <h2>Partida local</h2>
     <p>Duas pessoas no mesmo aparelho, revezando o tabuleiro.</p>

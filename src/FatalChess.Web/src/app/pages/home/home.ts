@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { errorMessage } from '../../core/errors';
-import { ColorChoice, CreateGameRequest } from '../../core/models';
+import { BotLevel, ColorChoice, CreateGameRequest } from '../../core/models';
 import { PrefsStore } from '../../core/prefs-store';
 import { SessionStore } from '../../core/session-store';
 
@@ -34,9 +34,27 @@ export class Home {
     { value: '15+10', label: '15 min + 10 s' },
   ];
   protected color: ColorChoice = 'random';
+  protected botColor: ColorChoice = 'white';
+  protected botLevel: BotLevel = 'medium';
+  protected readonly botLevels: { value: BotLevel; label: string }[] = [
+    { value: 'easy', label: 'Fácil' },
+    { value: 'medium', label: 'Médio' },
+    { value: 'hard', label: 'Difícil' },
+  ];
 
   playLocal(): Promise<void> {
     return this.create({ mode: 'local', ...this.clock() });
+  }
+
+  playBot(): Promise<void> {
+    this.prefsStore.setNickname(this.nickname);
+    return this.create({
+      mode: 'bot',
+      nickname: this.nickname.trim() || undefined,
+      color: this.botColor,
+      level: this.botLevel,
+      ...this.clock(),
+    });
   }
 
   playOnline(): Promise<void> {

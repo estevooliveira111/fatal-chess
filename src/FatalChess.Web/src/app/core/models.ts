@@ -2,7 +2,9 @@
 
 export type Color = 'white' | 'black';
 export type PieceType = 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king';
-export type GameMode = 'local' | 'online';
+export type GameMode = 'local' | 'online' | 'bot';
+/** Força do computador. */
+export type BotLevel = 'easy' | 'medium' | 'hard';
 /** Partida privada: só existem jogadores (sem espectador). */
 export type PlayerRole = 'white' | 'black' | 'both';
 export type ColorChoice = 'white' | 'black' | 'random';
@@ -25,7 +27,8 @@ export type ActionError =
   | 'gameOver'
   | 'illegalMove'
   | 'noDrawOffer'
-  | 'invalidRequest';
+  | 'invalidRequest'
+  | 'drawDeclined';
 
 export interface Piece {
   type: PieceType;
@@ -73,6 +76,9 @@ export interface GameState {
   version: number;
   /** Código secreto do convite enquanto espera o adversário (null depois que ele entra). */
   inviteCode?: string | null;
+  /** Contra o computador: a força e a cor dele. */
+  botLevel?: BotLevel | null;
+  botColor?: Color | null;
 }
 
 export interface CreateGameRequest {
@@ -81,6 +87,8 @@ export interface CreateGameRequest {
   color?: ColorChoice;
   minutes?: number | null;
   incrementSeconds?: number | null;
+  /** Só no modo 'bot'. */
+  level?: BotLevel;
 }
 
 export interface JoinResponse {

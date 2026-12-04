@@ -93,6 +93,8 @@ export function statusText(state: GameState): string {
       return 'Empate combinado';
     default:
       if (state.waitingForOpponent) return 'Aguardando o adversário entrar…';
+      if (state.mode === 'bot' && state.sideToMove === state.botColor)
+        return `${state.isCheck ? 'Xeque! ' : ''}Computador pensando…`;
       return `${state.isCheck ? 'Xeque! ' : ''}Vez das ${colorName(state.sideToMove)}`;
   }
 }

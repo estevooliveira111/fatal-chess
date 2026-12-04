@@ -88,4 +88,48 @@ describe('Home', () => {
     expect(TestBed.inject(SessionStore).getSeat('abc')).toEqual({ token: 'tok', role: 'both' });
     expect(navigate).toHaveBeenCalledWith(['/game', 'abc']);
   });
+
+  it('jogar contra o computador envia nível, cor e apelido', async () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'b1', token: 'tb', role: 'black', state: fakeState() }) };
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+    }).compileComponents();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const input = el.querySelector('[data-test="nickname"]') as HTMLInputElement;
+    input.value = 'Ana';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('[data-test="bot-level-hard"]') as HTMLInputElement).click();
+    (el.querySelector('[data-test="bot-color-black"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+    (el.querySelector('[data-test="play-bot"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(api.createGame).toHaveBeenCalledWith({ mode: 'bot', nickname: 'Ana', color: 'black', level: 'hard' });
+    expect(TestBed.inject(SessionStore).getSeat('b1')).toEqual({ token: 'tb', role: 'black' });
+    expect(navigate).toHaveBeenCalledWith(['/game', 'b1']);
+  });
+
+  it('contra o computador: padrão é médio, de brancas', async () => {
+    const api = { createGame: vi.fn().mockResolvedValue({ gameId: 'b2', token: 't', role: 'white', state: fakeState() }) };
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+    }).compileComponents();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    localStorage.clear();
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+
+    (fixture.nativeElement.querySelector('[data-test="play-bot"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(api.createGame).toHaveBeenCalledWith({ mode: 'bot', color: 'white', level: 'medium' });
+  });
 });
