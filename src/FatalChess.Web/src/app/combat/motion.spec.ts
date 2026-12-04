@@ -1,5 +1,5 @@
 import { PieceType } from '../core/models';
-import { IDLE_STYLES, idleMotion } from './motion';
+import { IDLE_STYLES, idleMotion, squareDistance, walkDuration, walkMotion } from './motion';
 
 const TYPES: PieceType[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 
@@ -61,5 +61,94 @@ describe('idleMotion', () => {
         expect(Math.abs(f.lean)).toBeLessThan(0.08);
       }
     }
+  });
+});
+
+describe('walkMotion', () => {
+  it('sai da origem e chega exatamente no destino, para todos os personagens', () => {
+    for (const type of TYPES) {
+      for (const distance of [1, 2.24, 5]) {
+        expect(walkMotion(type, 0, distance).progress).toBeCloseTo(0, 6);
+        expect(walkMotion(type, 1, distance).progress).toBeCloseTo(1, 6);
+        expect(walkMotion(type, 1, distance).lift).toBeCloseTo(0, 6);
+      }
+    }
+  });
+
+  it('nunca anda para trás no meio do caminho', () => {
+    for (const type of TYPES) {
+      let last = -1;
+      for (let t = 0; t <= 1.0001; t += 0.01) {
+        const { progress } = walkMotion(type, t, 3);
+        expect(progress).toBeGreaterThanOrEqual(last - 1e-9);
+        last = progress;
+      }
+    }
+  });
+
+  it('o cavalo salta bem mais alto que os outros e amortece ao pousar', () => {
+    const peak = (type: PieceType) => Math.max(...Array.from({ length: 101 }, (_, i) => walkMotion(type, i / 100, 2.24).lift));
+    for (const type of TYPES.filter((t) => t !== 'knight')) expect(peak('knight')).toBeGreaterThan(peak(type) * 3);
+    expect(walkMotion('knight', 0.94, 2.24).stretch).toBeLessThan(1);
+  });
+
+  it('o golem anda aos trancos: para entre um passo e outro', () => {
+    // No fim de cada passo o avanço quase não muda (pisa e para).
+    const a = walkMotion('rook', 0.49, 2).progress;
+    const b = walkMotion('rook', 0.5, 2).progress;
+    const c = walkMotion('rook', 0.25, 2).progress;
+    const d = walkMotion('rook', 0.26, 2).progress;
+    expect(b - a).toBeLessThan(d - c);
+  });
+
+  it('o soldado marcha com passinhos (o corpo sobe e desce várias vezes)', () => {
+    let bounces = 0;
+    let prev = 0;
+    let rising = true;
+    for (let t = 0; t <= 1; t += 0.005) {
+      const { lift } = walkMotion('pawn', t, 2);
+      if (rising && lift < prev) {
+        bounces++;
+        rising = false;
+      } else if (!rising && lift > prev) rising = true;
+      prev = lift;
+    }
+    expect(bounces).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('walkDuration', () => {
+  it('casas mais longe levam mais tempo (menos o salto do cavalo, que é sempre igual)', () => {
+    for (const type of TYPES.filter((t) => t !== 'knight')) {
+      expect(walkDuration(type, 5)).toBeGreaterThan(walkDuration(type, 1));
+    }
+    expect(walkDuration('knight', 2.24)).toBe(walkDuration('knight', 2.23));
+  });
+
+  it('a guerreira é a mais rápida e o rei o mais lento dos que andam', () => {
+    for (const type of TYPES) {
+      expect(walkDuration('queen', 1)).toBeLessThanOrEqual(walkDuration(type, 1));
+      if (type !== 'knight') expect(walkDuration('king', 1)).toBeGreaterThanOrEqual(walkDuration(type, 1));
+    }
+  });
+
+  it('ao chegar, o corpo volta ao normal (sem ficar esticado ou inclinado)', () => {
+    for (const type of TYPES) {
+      const end = walkMotion(type, 1, 3);
+      expect(end.stretch).toBeCloseTo(1, 2);
+      expect(Math.abs(end.sway)).toBeLessThan(0.01);
+    }
+  });
+
+  it('nunca passa de 1,2 s e encurta nas velocidades rápida/desligada', () => {
+    expect(walkDuration('king', 7)).toBeLessThanOrEqual(1200);
+    expect(walkDuration('rook', 3, 'fast')).toBeLessThan(walkDuration('rook', 3, 'full'));
+    expect(walkDuration('rook', 3, 'off')).toBe(0);
+  });
+
+  it('squareDistance mede em casas (diagonal e salto do cavalo)', () => {
+    expect(squareDistance('e2', 'e4')).toBe(2);
+    expect(squareDistance('a1', 'h8')).toBeCloseTo(Math.SQRT2 * 7, 6);
+    expect(squareDistance('g1', 'f3')).toBeCloseTo(Math.sqrt(5), 6);
   });
 });

@@ -62,3 +62,94 @@ export function idleMotion(type: PieceType, time: number, seed: number): BodyMot
     sway: sway * style.sway,
   };
 }
+
+/** Velocidade das animações escolhida pelo jogador. */
+export type AnimationSpeed = 'full' | 'fast' | 'off';
+
+/** Quanto cada velocidade encurta as animações (off = nada é encenado). */
+export const SPEED_FACTOR: Record<AnimationSpeed, number> = { full: 1, fast: 0.45, off: 0 };
+
+interface WalkStyle {
+  /** Tempo fixo (ms) + tempo por casa andada. */
+  baseMs: number;
+  perSquareMs: number;
+  /** Altura dos passinhos (ou do salto). */
+  height: number;
+  /** Passos por casa (0 = desliza ou salta sem passos). */
+  stepsPerSquare: number;
+  lean: number;
+}
+
+/**
+ * Animação `walk`: o soldado marcha, o golem pisa forte (anda aos trancos), o cavalo salta,
+ * o feiticeiro flutua, a guerreira avança deslizando e o rei caminha devagar, de peito estufado.
+ */
+export const WALK_STYLES: Record<PieceType, WalkStyle> = {
+  pawn: { baseMs: 260, perSquareMs: 130, height: 0.06, stepsPerSquare: 2, lean: 0.12 },
+  rook: { baseMs: 300, perSquareMs: 120, height: 0.1, stepsPerSquare: 1, lean: 0.06 },
+  knight: { baseMs: 560, perSquareMs: 0, height: 0.75, stepsPerSquare: 0, lean: 0.18 },
+  bishop: { baseMs: 320, perSquareMs: 95, height: 0.16, stepsPerSquare: 0, lean: 0.05 },
+  queen: { baseMs: 220, perSquareMs: 65, height: 0.04, stepsPerSquare: 0, lean: 0.22 },
+  king: { baseMs: 420, perSquareMs: 160, height: 0.035, stepsPerSquare: 2, lean: -0.04 },
+};
+
+/** Quanto tempo (ms) o personagem leva para andar `distance` casas. */
+export function walkDuration(type: PieceType, distance: number, speed: AnimationSpeed = 'full'): number {
+  const style = WALK_STYLES[type];
+  return Math.min(1200, style.baseMs + style.perSquareMs * Math.max(0, distance)) * SPEED_FACTOR[speed];
+}
+
+export interface WalkFrame extends BodyMotion {
+  /** Quanto do caminho já foi feito (0 = origem, 1 = destino). */
+  progress: number;
+}
+
+/** Quadro da caminhada em `t` (0…1) para um trajeto de `distance` casas. */
+export function walkMotion(type: PieceType, t: number, distance: number): WalkFrame {
+  const x = Math.min(1, Math.max(0, t));
+  const style = WALK_STYLES[type];
+  const steps = Math.max(1, Math.round(style.stepsPerSquare * Math.max(1, distance)));
+  const smooth = x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+
+  switch (type) {
+    case 'knight': {
+      // Agacha, salta num arco alto e amortece a queda.
+      const arc = Math.sin(Math.PI * x);
+      const squash = x < 0.12 ? 1 - 0.12 * Math.sin((x / 0.12) * Math.PI) : x > 0.88 ? 1 - 0.12 * Math.sin(((x - 0.88) / 0.12) * Math.PI) : 1 + 0.08 * arc;
+      return { progress: smooth, lift: arc * style.height, stretch: squash, lean: style.lean * Math.cos(Math.PI * x), sway: 0 };
+    }
+    case 'rook': {
+      // Avança aos trancos: cada passo é um "tum" que amassa o golem ao pisar.
+      const phase = x * steps;
+      const step = Math.min(steps, Math.floor(phase));
+      const within = phase - step;
+      const progress = x >= 1 ? 1 : (step + (1 - Math.cos(Math.PI * within)) / 2) / steps;
+      const hop = Math.sin(Math.PI * within);
+      const landing = within > 0.8 ? 1 - 0.1 * Math.sin(((within - 0.8) / 0.2) * Math.PI) : 1;
+      return { progress, lift: hop * style.height, stretch: landing, lean: style.lean * Math.sin(Math.PI * x), sway: Math.sin(Math.PI * phase) * 0.04 };
+    }
+    case 'bishop':
+      // Flutua: sobe, desliza e desce devagar, com um leve rodopio.
+      return { progress: smooth, lift: Math.sin(Math.PI * x) * style.height, stretch: 1 + 0.03 * Math.sin(Math.PI * x), lean: style.lean * Math.sin(Math.PI * x), sway: Math.sin(Math.PI * 2 * x) * 0.05 };
+    case 'queen':
+      return { progress: smooth, lift: Math.sin(Math.PI * x) * style.height, stretch: 1 - 0.05 * Math.sin(Math.PI * x), lean: style.lean * Math.sin(Math.PI * x), sway: 0 };
+    default: {
+      // Marcha: passinhos com o corpo balançando de um lado para o outro.
+      const bob = Math.abs(Math.sin(Math.PI * steps * x));
+      return {
+        progress: smooth,
+        lift: bob * style.height,
+        stretch: 1 + bob * 0.03,
+        lean: style.lean * Math.sin(Math.PI * x),
+        sway: Math.sin(Math.PI * steps * x) * 0.06 * Math.sin(Math.PI * x),
+      };
+    }
+  }
+}
+
+/** Distância (em casas) entre duas casas, para a caminhada. */
+export function squareDistance(from: string, to: string): number {
+  const df = from.charCodeAt(0) - to.charCodeAt(0);
+  const dr = Number(from[1]) - Number(to[1]);
+  return Math.hypot(df, dr);
+}

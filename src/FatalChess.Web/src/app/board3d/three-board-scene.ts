@@ -6,7 +6,7 @@ import { Color, Piece, PieceType } from '../core/models';
 import { BoardScene, SceneHighlights } from './board-scene';
 import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './characters';
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
-import { idleMotion } from '../combat/motion';
+import { idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
@@ -30,16 +30,19 @@ const FRAME_BORDER = (FRAME_SIZE - 8) / 2;
 const PIECE_SCALE = 0.86;
 /** Quanto a peça selecionada sobe, para mostrar que está "na mão". */
 const SELECTED_LIFT = 0.14;
-const MOVE_MS = 280;
 const DYING_MS = 950;
 const CAMERA_MS = 1100;
 const CLICK_TOLERANCE_PX = 6;
 
 interface MovingPiece {
   mesh: THREE.Object3D;
+  type: PieceType;
   from: THREE.Vector3;
   to: THREE.Vector3;
   start: number;
+  duration: number;
+  /** Casas andadas (o passo e a altura do salto dependem disso). */
+  distance: number;
 }
 
 type MaterialKey = 'body' | 'inside' | PartMaterial;
@@ -251,12 +254,16 @@ export class ThreeBoardScene implements BoardScene {
           const push = captured.position.clone().sub(mover.position).setY(0).normalize();
           this.dying.push({ mesh: captured, start: now, push });
         }
+        // Walk: cada personagem anda do seu jeito até a casa de destino.
+        const type = (mover.userData['rig'] as PieceRig).type;
+        const distance = squareDistance(move.from, move.to);
+        const duration = walkDuration(type, distance);
         // Quem jogou comemora um pouco depois de chegar.
-        this.celebrating = { square: move.to, until: now + MOVE_MS + 1400 };
+        this.celebrating = { square: move.to, until: now + duration + 1400 };
         mover.userData['square'] = move.to;
         this.pieces.set(move.to, mover);
         const { x, z } = squareToWorld(move.to);
-        this.moving.push({ mesh: mover, from: mover.position.clone(), to: new THREE.Vector3(x, SQUARE_TOP, z), start: now });
+        this.moving.push({ mesh: mover, type, from: mover.position.clone(), to: new THREE.Vector3(x, SQUARE_TOP, z), start: now, duration, distance });
       }
     }
 
@@ -771,14 +778,18 @@ export class ThreeBoardScene implements BoardScene {
   };
 
   private tick(time: number): void {
-    const animating = new Set<THREE.Object3D>();
+    const animating = new Map<THREE.Object3D, WalkFrame>();
+    const heading = new Map<THREE.Object3D, number>();
     if (this.moving.length) {
       this.moving = this.moving.filter((move) => {
-        const t = Math.min(1, (time - move.start) / MOVE_MS);
-        const eased = easeInOutCubic(t);
-        move.mesh.position.lerpVectors(move.from, move.to, eased);
-        move.mesh.position.y = SQUARE_TOP + Math.sin(Math.PI * t) * 0.4;
-        if (t < 1) animating.add(move.mesh);
+        const t = move.duration > 0 ? Math.min(1, (time - move.start) / move.duration) : 1;
+        const frame = walkMotion(move.type, t, move.distance);
+        move.mesh.position.lerpVectors(move.from, move.to, frame.progress);
+        move.mesh.position.y = SQUARE_TOP + frame.lift;
+        if (t < 1) {
+          animating.set(move.mesh, frame);
+          heading.set(move.mesh, Math.atan2(move.to.x - move.from.x, move.to.z - move.from.z));
+        }
         return t < 1;
       });
     }
@@ -796,10 +807,12 @@ export class ThreeBoardScene implements BoardScene {
     for (const [square, mesh] of this.pieces) {
       const rig = mesh.userData['rig'] as PieceRig;
 
-      // Os personagens viram o rosto para quem está olhando o tabuleiro.
+      // Os personagens viram o rosto para quem está olhando o tabuleiro (andando, para onde vão).
+      const walkingTo = heading.get(mesh);
       const yaw =
-        Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z) + rig.yawOffset;
-      mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * 0.12;
+        (walkingTo ?? Math.atan2(this.camera.position.x - mesh.position.x, this.camera.position.z - mesh.position.z)) +
+        rig.yawOffset;
+      mesh.rotation.y += shortestAngle(mesh.rotation.y, yaw) * (walkingTo === undefined ? 0.12 : 0.3);
 
       // Expressão: muda aos poucos (a boca troca na hora).
       const expression = expressionFor(square, context);
@@ -816,8 +829,15 @@ export class ThreeBoardScene implements BoardScene {
       }
       this.applyPose(rig, time, gaze, animating.has(mesh));
 
+      const walk = animating.get(mesh);
+      if (walk) {
+        rig.body.scale.y = PIECE_SCALE * walk.stretch;
+        rig.body.rotation.x += walk.lean;
+        rig.body.rotation.z += walk.sway;
+        continue;
+      }
+
       // A peça selecionada sobe um pouco; as outras voltam para a casa.
-      if (animating.has(mesh)) continue;
       const goal = SQUARE_TOP + (square === this.highlights.selected ? SELECTED_LIFT : 0);
       const dy = goal - mesh.position.y;
       mesh.position.y = Math.abs(dy) < 0.001 ? goal : mesh.position.y + dy * 0.25;
