@@ -10,10 +10,11 @@ import { GameHub } from '../../core/game-hub';
 import { Color } from '../../core/models';
 import { MoveList } from '../../move-list/move-list';
 import { PrefsStore } from '../../core/prefs-store';
+import { CombatSettings } from '../../settings/combat-settings';
 
 @Component({
   selector: 'fc-game-page',
-  imports: [Board, Board3d, MoveList, RouterLink, ClockView],
+  imports: [Board, Board3d, MoveList, RouterLink, ClockView, CombatSettings],
   providers: [GameClient, GameHub],
   templateUrl: './game-page.html',
   styleUrl: './game-page.scss',
@@ -27,7 +28,7 @@ export class GamePage {
   protected readonly flipped = signal(false);
   /** No 3D em tela cheia, o painel flutua por cima do tabuleiro e pode ser recolhido. */
   protected readonly panelOpen = signal(true);
-  private readonly prefsStore = inject(PrefsStore);
+  protected readonly prefsStore = inject(PrefsStore);
 
   protected readonly orientation = computed<Color>(() => {
     const state = this.client.state();

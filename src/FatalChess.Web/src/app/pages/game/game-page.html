@@ -27,6 +27,7 @@
           [lastMove]="state.lastMove"
           [checkSquare]="state.checkSquare"
           [checkmate]="state.status === 'checkmate'"
+          [animationSpeed]="prefsStore.animations()"
           [interactive]="client.canMove()"
           (move)="client.move($event)"
         />
@@ -102,6 +103,13 @@
       }
 
       <fc-move-list [sanMoves]="state.sanMoves" />
+
+      @if (view() === '3d') {
+        <details class="effects" data-test="effects">
+          <summary>Efeitos</summary>
+          <fc-combat-settings />
+        </details>
+      }
 
       <div class="actions">
         <button type="button" data-test="flip" (click)="flipped.set(!flipped())">Virar tabuleiro</button>

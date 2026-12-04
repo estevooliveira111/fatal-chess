@@ -1,0 +1,49 @@
+:host {
+  display: block;
+}
+
+.settings {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+
+  legend {
+    padding: 0 0.3rem;
+    font-size: 0.85rem;
+    opacity: 0.8;
+  }
+}
+
+.segmented {
+  display: flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 18%);
+
+  label {
+    flex: 1;
+    padding: 0.35rem 0.4rem;
+    text-align: center;
+    font-size: 0.85rem;
+    cursor: pointer;
+
+    &.active {
+      background: rgb(160 30 30 / 75%);
+      color: #fff;
+    }
+
+    &:focus-within {
+      outline: 2px solid #e2cc62;
+      outline-offset: -2px;
+    }
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}

@@ -1,0 +1,18 @@
+<fieldset class="settings" data-test="combat-settings">
+  <legend>Animações dos duelos</legend>
+  <div class="segmented" role="radiogroup" aria-label="Animações dos duelos">
+    @for (speed of speeds; track speed.value) {
+      <label [class.active]="prefs.animations() === speed.value">
+        <input
+          type="radio"
+          name="animations"
+          [value]="speed.value"
+          [attr.data-test]="'animations-' + speed.value"
+          [checked]="prefs.animations() === speed.value"
+          (change)="setAnimations(speed.value)"
+        />
+        {{ speed.label }}
+      </label>
+    }
+  </div>
+</fieldset>

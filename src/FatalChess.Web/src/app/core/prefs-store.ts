@@ -1,4 +1,5 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import type { AnimationSpeed } from '../combat/motion';
 import { SessionStore } from './session-store';
 
 export interface Preferences {
@@ -6,7 +7,11 @@ export interface Preferences {
   autoFlipLocal: boolean;
   /** Tabuleiro em 3D ou 2D. Sem escolha: 3D quando o aparelho suporta WebGL. */
   boardView?: '3d' | '2d';
+  /** Animações dos duelos: completas, rápidas ou desligadas. */
+  animations?: AnimationSpeed;
 }
+
+const ANIMATION_SPEEDS: readonly AnimationSpeed[] = ['full', 'fast', 'off'];
 
 const NICKNAME_KEY = 'fatal-chess:nickname';
 const PREFS_KEY = 'fatal-chess:prefs';
@@ -22,6 +27,12 @@ export class PrefsStore {
 
   readonly nickname = signal(read(NICKNAME_KEY) ?? '');
   readonly prefs = signal<Preferences>(readPrefs());
+
+  /** Velocidade das animações (valor salvo inválido volta para "completas"). */
+  readonly animations = computed<AnimationSpeed>(() => {
+    const saved = this.prefs().animations;
+    return saved && ANIMATION_SPEEDS.includes(saved) ? saved : 'full';
+  });
 
   setNickname(nickname: string): void {
     const clean = nickname.trim().slice(0, 20);

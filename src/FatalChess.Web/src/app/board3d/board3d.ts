@@ -145,6 +145,10 @@ export class Board3d {
     });
 
     effect(() => {
+      this.scene()?.setAnimationSpeed(this.animationSpeed());
+    });
+
+    effect(() => {
       this.scene()?.setHighlights({
         selected: this.selected(),
         targets: this.targets(),

@@ -9,7 +9,7 @@ import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, P
 import { attackFrame, AttackFrame, DuelPlan, victimFrame } from '../combat/duel';
 import { cutHeight, deathFrame, DeathStyle } from '../combat/gore';
 import { GoreEffects } from './gore-effects';
-import { idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
+import { AnimationSpeed, idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
 
 const COLORS = {
@@ -167,6 +167,7 @@ export class ThreeBoardScene implements BoardScene {
   private dying: DyingPiece[] = [];
   private duels: ActiveDuel[] = [];
   private readonly gore: GoreEffects;
+  private speed: AnimationSpeed = 'full';
   private pendingFinisher: { plan: DuelPlan; at: number } | null = null;
   /** Tremor da câmera (decai sozinho). */
   private shake = 0;
@@ -312,7 +313,7 @@ export class ThreeBoardScene implements BoardScene {
         // Walk: cada personagem anda do seu jeito até a casa de destino.
         const type = (mover.userData['rig'] as PieceRig).type;
         const distance = squareDistance(move.from, move.to);
-        const duration = walkDuration(type, distance);
+        const duration = walkDuration(type, distance, this.speed);
         // Quem jogou comemora um pouco depois de chegar.
         this.celebrating = { square: move.to, until: now + duration + 1400 };
         mover.userData['square'] = move.to;
@@ -400,6 +401,10 @@ export class ThreeBoardScene implements BoardScene {
 
     this.duels.push({ plan, attacker, victim, body: victim, nextBurst: 0, nextImpact: 0, start: now, origin, strikeSpot, target: vectorAt(plan.to), victimHome, projectile: null });
     if (!plan.finisher) this.celebrating = { square: plan.to, until: now + plan.totalMs + 1400 };
+  }
+
+  setAnimationSpeed(speed: AnimationSpeed): void {
+    this.speed = speed;
   }
 
   playFinisher(plan: DuelPlan, delayMs: number): void {

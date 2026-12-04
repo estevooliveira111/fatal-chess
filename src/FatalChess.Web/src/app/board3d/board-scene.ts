@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { DuelPlan } from '../combat/duel';
+import { AnimationSpeed } from '../combat/motion';
 import { Color, Piece } from '../core/models';
 
 export interface SceneHighlights {
@@ -22,6 +23,8 @@ export interface BoardScene {
    * o rei. O estado do jogo não muda — é só a encenação final.
    */
   playFinisher(plan: DuelPlan, delayMs: number): void;
+  /** Velocidade das caminhadas (rápidas encurtam; os duelos já vêm com o tempo certo no plano). */
+  setAnimationSpeed(speed: AnimationSpeed): void;
   /** Termina na hora todas as animações em andamento (botão "Pular"). */
   skipAnimations(): void;
   setHighlights(highlights: SceneHighlights): void;

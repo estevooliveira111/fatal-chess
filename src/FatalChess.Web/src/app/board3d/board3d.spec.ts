@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DuelPlan } from '../combat/duel';
+import { DuelPlan, planDuel } from '../combat/duel';
 import { Piece } from '../core/models';
 import { BOARD_SCENE_FACTORY, BoardScene, SceneHighlights } from './board-scene';
 import { Board3d } from './board3d';
@@ -20,6 +20,10 @@ class FakeScene implements BoardScene {
   finishers: { plan: DuelPlan; delayMs: number }[] = [];
   skipAnimations(): void {
     this.skips++;
+  }
+  speed: string | null = null;
+  setAnimationSpeed(speed: string): void {
+    this.speed = speed;
   }
   playFinisher(plan: DuelPlan, delayMs: number): void {
     this.finishers.push({ plan, delayMs });
@@ -239,6 +243,18 @@ describe('Board3d', () => {
 
     expect(scene.skips).toBe(skipsBefore + 1);
     expect(moves).toEqual(['d5d7']);
+  });
+
+  it('a velocidade escolhida chega à cena (caminhadas mais curtas) e ao plano do duelo', async () => {
+    const { fixture, scene } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1' });
+    fixture.componentRef.setInput('animationSpeed', 'fast');
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+
+    expect(scene.speed).toBe('fast');
+    const fast = scene.positions.at(-1)!.duel!;
+    expect(fast.totalMs).toBeLessThan(planDuel({ from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' })!.totalMs);
   });
 
   it('com as animações desligadas não há cena nem botão de pular', async () => {

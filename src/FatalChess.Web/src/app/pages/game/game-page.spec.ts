@@ -47,6 +47,9 @@ describe('GamePage', () => {
           useValue: () =>
             Promise.resolve({
               setPosition: () => undefined,
+              skipAnimations: () => undefined,
+              playFinisher: () => undefined,
+              setAnimationSpeed: () => undefined,
               setHighlights: () => undefined,
               setOrientation: () => undefined,
               onSquareClick: () => undefined,
@@ -163,6 +166,21 @@ describe('GamePage', () => {
     expect(el.querySelector('fc-board')).not.toBeNull();
     expect(el.querySelector('fc-board-3d')).toBeNull();
     expect(JSON.parse(localStorage.getItem('fatal-chess:prefs')!).boardView).toBe('2d');
+  });
+
+  it('no 3D o painel tem as configurações de efeitos; escolher salva no navegador', async () => {
+    const { fixture, el } = await render('both', fakeState(), true);
+    expect(el.querySelector('[data-test="effects"] fc-combat-settings')).not.toBeNull();
+
+    (el.querySelector('[data-test="animations-fast"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+
+    expect(JSON.parse(localStorage.getItem('fatal-chess:prefs')!).animations).toBe('fast');
+  });
+
+  it('no 2D não há duelos, então não mostra as configurações de efeitos', async () => {
+    const { el } = await render('both');
+    expect(el.querySelector('[data-test="effects"]')).toBeNull();
   });
 
   it('sem WebGL fica no 2D e não oferece o 3D', async () => {

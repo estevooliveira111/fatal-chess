@@ -39,6 +39,14 @@
   padding: 1rem;
 }
 
+.effects {
+  summary {
+    cursor: pointer;
+    opacity: 0.85;
+    margin-bottom: 0.5rem;
+  }
+}
+
 .status { font-size: 1.15rem; font-weight: 700; margin: 0; }
 .error { color: #ff8a7a; margin: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
