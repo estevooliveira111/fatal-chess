@@ -9,6 +9,8 @@ export interface Preferences {
   boardView?: '3d' | '2d';
   /** Animações dos duelos: completas, rápidas ou desligadas. */
   animations?: AnimationSpeed;
+  /** Sangue e desmembramento (desligado: nocaute com faíscas e poeira — para classificação etária). */
+  blood?: boolean;
 }
 
 const ANIMATION_SPEEDS: readonly AnimationSpeed[] = ['full', 'fast', 'off'];
@@ -33,6 +35,9 @@ export class PrefsStore {
     const saved = this.prefs().animations;
     return saved && ANIMATION_SPEEDS.includes(saved) ? saved : 'full';
   });
+
+  /** Sangue ligado? Padrão: sim (só desliga se o jogador escolher). */
+  readonly blood = computed(() => this.prefs().blood !== false);
 
   setNickname(nickname: string): void {
     const clean = nickname.trim().slice(0, 20);

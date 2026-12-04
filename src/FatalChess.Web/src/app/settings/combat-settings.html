@@ -15,4 +15,10 @@
       </label>
     }
   </div>
+
+  <label class="check">
+    <input type="checkbox" data-test="blood" [checked]="prefs.blood()" (change)="setBlood($any($event.target).checked)" />
+    Sangue e desmembramento
+  </label>
+  <small class="note">Desligado, os golpes soltam faíscas e o alvo só leva um nocaute.</small>
 </fieldset>

@@ -3,7 +3,7 @@ import type { AnimationSpeed } from '../combat/motion';
 import { PrefsStore } from '../core/prefs-store';
 
 /**
- * Configurações dos duelos (ficam só neste navegador): velocidade das animações.
+ * Configurações dos duelos (ficam só neste navegador): velocidade das animações e sangue.
  */
 @Component({
   selector: 'fc-combat-settings',
@@ -22,5 +22,9 @@ export class CombatSettings {
 
   protected setAnimations(value: AnimationSpeed): void {
     this.prefs.updatePrefs({ animations: value });
+  }
+
+  protected setBlood(value: boolean): void {
+    this.prefs.updatePrefs({ blood: value });
   }
 }

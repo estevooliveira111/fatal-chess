@@ -178,6 +178,15 @@ describe('GamePage', () => {
     expect(JSON.parse(localStorage.getItem('fatal-chess:prefs')!).animations).toBe('fast');
   });
 
+  it('desligar o sangue chega ao tabuleiro 3D', async () => {
+    const { fixture, el } = await render('both', fakeState(), true);
+    (el.querySelector('[data-test="blood"]') as HTMLInputElement).click();
+    await fixture.whenStable();
+
+    const board = fixture.debugElement.query((d) => d.name === 'fc-board-3d').componentInstance as { blood(): boolean };
+    expect(board.blood()).toBe(false);
+  });
+
   it('no 2D não há duelos, então não mostra as configurações de efeitos', async () => {
     const { el } = await render('both');
     expect(el.querySelector('[data-test="effects"]')).toBeNull();

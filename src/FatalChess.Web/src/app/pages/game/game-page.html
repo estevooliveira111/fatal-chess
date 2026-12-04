@@ -28,6 +28,7 @@
           [checkSquare]="state.checkSquare"
           [checkmate]="state.status === 'checkmate'"
           [animationSpeed]="prefsStore.animations()"
+          [blood]="prefsStore.blood()"
           [interactive]="client.canMove()"
           (move)="client.move($event)"
         />

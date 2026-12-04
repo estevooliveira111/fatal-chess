@@ -33,6 +33,21 @@ describe('CombatSettings', () => {
     expect(prefs.animations()).toBe('fast');
   });
 
+  it('sangue começa ligado; desmarcar salva e marcar de novo volta', async () => {
+    const { fixture, el, prefs } = await render();
+    const blood = el.querySelector('[data-test="blood"]') as HTMLInputElement;
+    expect(blood.checked).toBe(true);
+    expect(prefs.blood()).toBe(true);
+
+    blood.click();
+    await fixture.whenStable();
+    expect(prefs.blood()).toBe(false);
+    expect(JSON.parse(localStorage.getItem('fatal-chess:prefs')!).blood).toBe(false);
+
+    blood.click();
+    expect(prefs.blood()).toBe(true);
+  });
+
   it('valor salvo inválido volta para completas', () => {
     localStorage.setItem('fatal-chess:prefs', JSON.stringify({ animations: 'turbo' }));
     expect(TestBed.inject(PrefsStore).animations()).toBe('full');
