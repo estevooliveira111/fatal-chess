@@ -8,6 +8,13 @@
     <p class="overlay" data-test="failed-3d">Não foi possível abrir o 3D neste aparelho. Use a visão 2D.</p>
   }
 
+  @if (queue.current(); as stage) {
+    <button type="button" class="skip" data-test="skip-animation" (click)="skipAnimation()" [attr.aria-label]="'Pular animação: ' + stage.label">
+      Pular ⏭
+    </button>
+  }
+  <p class="sr-only" aria-live="polite" data-test="stage-label">{{ queue.current()?.label ?? '' }}</p>
+
   @if (pendingPromotion(); as promo) {
     <div class="promotion" role="dialog" aria-label="Escolha a peça da promoção">
       <p>Promover para:</p>

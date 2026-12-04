@@ -34,6 +34,36 @@
   color: #ddd;
 }
 
+.skip {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  background: rgb(10 8 12 / 70%);
+  color: #f2e6d8;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+
+  &:hover,
+  &:focus-visible {
+    background: rgb(120 20 20 / 80%);
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .hint {
   margin: 0.3rem 0 0;
   font-size: 0.75rem;

@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseFenBoard, pieceGlyph, squareIndex } from '../core/chess';
+import { AnimationQueue, stageFor, StagedAnimation } from '../combat/animation-queue';
 import { DuelPlan, planDuel, planFinisher } from '../combat/duel';
 import { AnimationSpeed, squareDistance, walkDuration } from '../combat/motion';
 import { Color, Piece, PieceType } from '../core/models';
@@ -59,6 +60,9 @@ export class Board3d {
   protected readonly promotionChoices = PROMOTION_CHOICES;
   protected readonly glyph = pieceGlyph;
 
+  /** O que está sendo encenado agora (o estado do jogo já valeu). */
+  protected readonly queue = new AnimationQueue();
+
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly createScene = inject(BOARD_SCENE_FACTORY);
   private readonly scene = signal<BoardScene | null>(null);
@@ -76,6 +80,7 @@ export class Board3d {
     let destroyed = false;
     destroyRef.onDestroy(() => {
       destroyed = true;
+      this.queue.dispose();
       this.scene()?.dispose();
     });
 
@@ -114,6 +119,7 @@ export class Board3d {
         const blood = this.blood();
         const duel = move ? duelFor(move, previousPieces, speed, blood) : null;
         scene.setPosition(pieces, move && speed !== 'off' ? move : null, duel);
+        const stages: StagedAnimation[] = duel ? [stageFor(duel)] : [];
 
         // Xeque-mate: quem deu o mate executa o rei depois de terminar o próprio lance.
         const king = this.checkSquare();
@@ -121,8 +127,14 @@ export class Board3d {
         if (move && mater && king && this.checkmate()) {
           const finisher = planFinisher({ square: move.to, piece: mater.type }, king, speed, blood);
           const delay = duel?.totalMs ?? walkDuration(mater.type, squareDistance(move.from, move.to), speed);
-          if (finisher) scene.playFinisher(finisher, delay);
+          if (finisher) {
+            scene.playFinisher(finisher, delay);
+            const stage = stageFor(finisher);
+            stages.push(duel ? stage : { ...stage, durationMs: delay + stage.durationMs });
+          }
         }
+        // Posição nova passa na frente: a fila troca pelo que esta posição vai encenar.
+        this.queue.replace(stages);
       });
       previousFen = fen;
       previousPieces = pieces;
@@ -142,9 +154,17 @@ export class Board3d {
     });
   }
 
+  /** Pula a cena em andamento: o tabuleiro vai direto para a posição atual. */
+  skipAnimation(): void {
+    this.scene()?.skipAnimations();
+    this.queue.skip();
+  }
+
   /** Clique numa casa: seleciona a peça, joga para uma casa de destino ou desmarca. */
   clickSquare(square: string): void {
     if (!this.interactive() || this.pendingPromotion()) return;
+    // Jogar durante uma cena pula a cena: o tempo da animação não prende ninguém.
+    if (this.queue.playing()) this.skipAnimation();
 
     const from = this.selected();
     if (from && from !== square && this.targets().has(square)) {

@@ -209,6 +209,50 @@ describe('Board3d', () => {
     expect(scene.positions.at(-1)!.duel).toEqual(expect.objectContaining({ blood: false, death: 'knockout' }));
   });
 
+  it('fila: o duelo fica em cena e o botão Pular termina na hora', async () => {
+    const { fixture, scene, el } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1' });
+
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const skip = el.querySelector('[data-test="skip-animation"]') as HTMLButtonElement;
+    expect(skip).not.toBeNull();
+    expect(el.querySelector('[data-test="stage-label"]')!.textContent).toContain('Dama ataca Torre');
+
+    skip.click();
+    fixture.detectChanges();
+    expect(scene.skips).toBeGreaterThan(0);
+    expect(el.querySelector('[data-test="skip-animation"]')).toBeNull();
+  });
+
+  it('jogar durante a cena pula a cena e o lance vale normalmente', async () => {
+    const { fixture, scene, moves } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1', legalMoves: ['d5d8', 'd5d7'] });
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 w - - 0 1');
+    await fixture.whenStable();
+    const skipsBefore = scene.skips;
+
+    scene.click('d5');
+    scene.click('d7');
+
+    expect(scene.skips).toBe(skipsBefore + 1);
+    expect(moves).toEqual(['d5d7']);
+  });
+
+  it('com as animações desligadas não há cena nem botão de pular', async () => {
+    const { fixture, scene, el } = await render({ fen: '4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1' });
+    fixture.componentRef.setInput('animationSpeed', 'off');
+    fixture.componentRef.setInput('lastMove', { from: 'd1', to: 'd5', piece: 'queen', captured: 'rook' });
+    fixture.componentRef.setInput('fen', '4k3/8/8/3Q4/8/8/8/4K3 b - - 0 1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(scene.positions.at(-1)).toEqual(expect.objectContaining({ move: null, duel: null }));
+    expect(el.querySelector('[data-test="skip-animation"]')).toBeNull();
+  });
+
   it('libera a cena ao sair', async () => {
     const { fixture, scene } = await render();
     fixture.destroy();
