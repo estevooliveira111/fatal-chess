@@ -8,6 +8,7 @@ import { character, CharacterPart, FaceRig, PartMaterial, WeaponRig } from './ch
 import { blendPose, Expression, expressionFor, FacePose, idleGaze, MouthShape, POSES } from './expressions';
 import { attackFrame, AttackFrame, DuelPlan, victimFrame } from '../combat/duel';
 import { cutHeight, deathFrame, DeathStyle } from '../combat/gore';
+import { initialQuality, QUALITY, QualityGovernor, QualityLevel } from '../combat/quality';
 import { GoreEffects } from './gore-effects';
 import { AnimationSpeed, idleMotion, squareDistance, walkDuration, walkMotion, WalkFrame } from '../combat/motion';
 import { cameraPosition, easeInOutCubic, verticalFov, pieceProfile, squareToWorld } from './geometry';
@@ -168,6 +169,9 @@ export class ThreeBoardScene implements BoardScene {
   private duels: ActiveDuel[] = [];
   private readonly gore: GoreEffects;
   private speed: AnimationSpeed = 'full';
+  /** Qualidade adaptativa: desce um degrau se o aparelho não aguenta 60 fps. */
+  private readonly governor: QualityGovernor;
+  private keyLight!: THREE.DirectionalLight;
   private pendingFinisher: { plan: DuelPlan; at: number } | null = null;
   /** Tremor da câmera (decai sozinho). */
   private shake = 0;
@@ -183,7 +187,14 @@ export class ThreeBoardScene implements BoardScene {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.governor = new QualityGovernor(
+      initialQuality({
+        pixelRatio: window.devicePixelRatio,
+        cores: navigator.hardwareConcurrency,
+        mobile: window.matchMedia?.('(pointer: coarse)').matches ?? false,
+      }),
+    );
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[this.governor.level].pixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -256,6 +267,7 @@ export class ThreeBoardScene implements BoardScene {
     this.addBoard();
     this.scene.add(this.markers);
     this.gore = new GoreEffects(this.scene, SQUARE_TOP);
+    this.gore.particleScale = QUALITY[this.governor.level].particles;
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
@@ -626,7 +638,8 @@ export class ThreeBoardScene implements BoardScene {
     const key = new THREE.DirectionalLight(0xfff0dc, 2.6);
     key.position.set(5, 12, 7);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.setScalar(QUALITY[this.governor.level].shadowMapSize);
+    this.keyLight = key;
     const range = 7.5;
     key.shadow.camera.left = -range;
     key.shadow.camera.right = range;
@@ -1150,8 +1163,11 @@ export class ThreeBoardScene implements BoardScene {
         return t < 1;
       });
     }
-    this.gore.update(this.lastTime ? (time - this.lastTime) / 1000 : 0, time);
+    const frameMs = this.lastTime ? time - this.lastTime : 0;
+    this.gore.update(frameMs / 1000, time);
     this.lastTime = time;
+    const change = this.governor.frame(frameMs);
+    if (change) this.applyQuality(change);
 
     // Marcadores de destino "respiram" de leve.
     if (this.markers.children.length) {
@@ -1200,6 +1216,30 @@ export class ThreeBoardScene implements BoardScene {
     rig.body.scale.set(PIECE_SCALE * spread, PIECE_SCALE * frame.squash, PIECE_SCALE * spread);
     dead.mesh.scale.setScalar(Math.max(0.0001, frame.scale));
     if (dead.charred) this.gore.char(dead.charred, frame.char);
+  }
+
+  /** Troca o degrau de qualidade: densidade de pixels, sombras e quantidade de partículas. */
+  private applyQuality(level: QualityLevel): void {
+    const quality = QUALITY[level];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));
+    this.resize();
+    const shadowsChanged = this.renderer.shadowMap.enabled !== quality.shadows;
+    this.renderer.shadowMap.enabled = quality.shadows;
+    this.keyLight.castShadow = quality.shadows;
+    if (this.keyLight.shadow.mapSize.x !== quality.shadowMapSize) {
+      this.keyLight.shadow.mapSize.setScalar(quality.shadowMapSize);
+      this.keyLight.shadow.map?.dispose();
+      this.keyLight.shadow.map = null;
+    }
+    // Ligar/desligar sombras muda os shaders: os materiais precisam recompilar.
+    if (shadowsChanged) {
+      this.scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const material = object.material as THREE.Material | THREE.Material[];
+        (Array.isArray(material) ? material : [material]).forEach((m) => (m.needsUpdate = true));
+      });
+    }
+    this.gore.particleScale = quality.particles;
   }
 
   private resize(): void {
